@@ -1,10 +1,11 @@
 import QRCode from 'qrcode';
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
-import { color } from './theme';
+import { createThemedStyles } from './theme';
 
 export function SetupCode({ uri }: { uri: string }) {
+  const styles = useStyles();
   const cells = useMemo(() => {
     const qr = QRCode.create(uri, { errorCorrectionLevel: 'M' }).modules;
     let path = '';
@@ -24,7 +25,7 @@ export function SetupCode({ uri }: { uri: string }) {
     <Text selectable style={styles.value}>{key}</Text>
   </View>;
 }
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   panel: { gap: 8, padding: 12, backgroundColor: color.panel, borderColor: color.edge, borderWidth: 1, borderRadius: 12 },
   label: { color: color.muted, fontSize: 13 }, value: { color: color.text, fontSize: 15, lineHeight: 20 },
-});
+}));

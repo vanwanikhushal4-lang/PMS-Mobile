@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Keyboard, Pressable, Text, View } from 'react-native';
 import { AuthError, submissionKey, type Grant } from '../../../../../scm/auth-api';
 import { authClient } from '../../../../../scm/auth-config';
 import { kickoffGroups, kickoffMaxFile, validKickoffFilename, validKickoffTime, type KickoffDraft, type KickoffGroup } from '../../../../../scm/kickoff-contract';
@@ -11,10 +11,10 @@ import { useSession } from '../../../../../scm/session';
 import { Field, FormMessage, Phase, SearchField, TextAction } from '../../../../../ui/Access';
 import { BrandedTopBar } from '../../../../../ui/Brand';
 import { GlassLayer, useGlassControls } from '../../../../../ui/Glass';
-import { Action, Screen, type } from '../../../../../ui/Primitives';
+import { Action, Screen, useTypography } from '../../../../../ui/Primitives';
 import { WorkspaceTabs } from '../../../../../ui/Workspace';
-import { color } from '../../../../../ui/theme';
 import { useReducedMotion } from '../../../../../ui/motion';
+import { createThemedStyles } from '../../../../../ui/theme';
 
 const meetingModes = ['Physical', 'Virtual'] as const;
 const groupNames: Record<KickoffGroup, string> = { heads: 'Project heads', sales: 'Sales team', managers: 'Managers' };
@@ -38,6 +38,8 @@ function messageFor(error: unknown) {
 }
 
 export default function KickoffScheduleScreen() {
+  const styles = useStyles();
+  const type = useTypography();
   const params = useLocalSearchParams<{ id: string; recordId: string }>();
   const id = routeId(params.id), recordId = routeId(params.recordId);
   const { state, expire } = useSession();
@@ -190,6 +192,7 @@ export default function KickoffScheduleScreen() {
 function Choice({ label, selected, disabled, testID, onPress }: {
   label: string; selected: boolean; disabled: boolean; testID?: string; onPress: () => void;
 }) {
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const glass = useGlassControls() && selected;
   const [scale] = useState(() => new Animated.Value(1));
@@ -209,7 +212,7 @@ function Choice({ label, selected, disabled, testID, onPress }: {
   </Pressable></Animated.View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   page: { gap: 24 },
   section: { gap: 12 },
   heading: { color: color.text, fontSize: 18, lineHeight: 24, fontWeight: '600' },
@@ -222,4 +225,4 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: color.raised },
   label: { color: color.text, fontSize: 14, fontWeight: '500' },
   selection: { color: color.blue, fontSize: 14, fontWeight: '600' },
-});
+}));

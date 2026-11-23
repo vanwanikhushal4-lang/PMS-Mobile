@@ -2,18 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AuthError, submissionKey, type Grant } from '../scm/auth-api';
 import { authClient } from '../scm/auth-config';
+import { taskDay } from '../scm/project-schedule';
 import { useProtectedRead } from '../scm/protected-read';
 import { useSession } from '../scm/session';
-import type { StandaloneTask, TaskAssignee, TaskTransfer } from '../scm/tasks-contract';
+import type { DaywiseDraft, StandaloneTask, TaskAssignee, TaskTransfer } from '../scm/tasks-contract';
 import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from './Access';
-import { Action, Icon, type } from './Primitives';
+import { Action, Icon, useTypography } from './Primitives';
 import { WorkspaceTabs } from './Workspace';
-import { color } from './theme';
+import { createThemedStyles, usePalette } from './theme';
 
 const priorities = ['Low', 'Normal', 'High', 'Immediate'] as const;
 const steps = ['Assignee', 'Details', 'Schedule'];
 
-function message(error: unknown) {
+export function assignmentError(error: unknown) {
   const code = error instanceof AuthError ? error.code : null;
   if (code === 'invalid-task-draft') return 'Check the task details, date order, and weight.';
   if (code === 'task-weight-limit') return 'This weight would take the customer, product, and function total above 100%.';
@@ -24,15 +25,21 @@ function message(error: unknown) {
 }
 
 export type PreparedAssignment = TaskTransfer & { person: string };
+export type PreparedDaywise = { draft: DaywiseDraft; person: string };
 
-type Target = { kind: 'project'; id: number } | { kind: 'standalone'; scope: StandaloneTask }
+type Target = { kind: 'project'; id: number; stage?: (item: PreparedDaywise) => void }
+  | { kind: 'main'; id: number; classification: { function: string; responsibility: string } } | { kind: 'standalone'; scope: StandaloneTask }
   | { kind: 'reassign'; id: number; stage?: (item: PreparedAssignment) => void };
 
 export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Cancel', progress }: {
   target: Target; onDone?: (taskId: number) => void; cancel: () => void; cancelLabel?: string;
   progress?: { labels: readonly string[]; offset: number };
 }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   const create = target.kind !== 'reassign';
+  const main = target.kind === 'main' ? target.classification : null;
   const scope = target.kind === 'standalone' ? target.scope : null;
   const id = target.kind === 'standalone' ? 0 : target.id;
   const { state, expire } = useSession();
@@ -42,15 +49,17 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   const [selection, setSelection] = useState<{ person: TaskAssignee; revision: string | null } | null>(null);
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState({ module: '', description: '', start: '', due: '', weight: '', priority: 1 });
+  const [remark, setRemark] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
     if (!authClient) return Promise.reject(new AuthError('unavailable'));
-    return scope ? authClient.standaloneAssignees(grant, scope.context, term || undefined, signal)
+    return main ? authClient.mainTaskAssignees(grant, id, main, term || undefined, signal)
+      : scope ? authClient.standaloneAssignees(grant, scope.context, term || undefined, signal)
       : authClient.assignees(grant, id, create, term || undefined, signal);
-  }, [create, id, scope, term]);
+  }, [create, id, main, scope, term]);
   const { result, reload } = useProtectedRead(read);
 
   function search(value: string) {
@@ -62,9 +71,20 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
 
   async function submit() {
     if (!authClient || state.kind !== 'active' || !selection || pending.current) return;
-    if (create && (!draft.module.trim() || !draft.description.trim() || !draft.start.trim() || !draft.due.trim() || !draft.weight.trim())) {
-      setError('Complete the title, description, dates, and weight.');
-      return;
+    const fields = { module: draft.module.trim(), description: draft.description.trim(), start: draft.start.trim(), due: draft.due.trim(),
+      candidate: selection.person.key };
+    const daywise = { ...fields, priority: priorities[draft.priority], weight: draft.weight.trim() };
+    if (create) {
+      const first = taskDay(fields.start), last = taskDay(fields.due);
+      if (!fields.module || !fields.description || first === null || last === null || last < first) {
+        setError('Enter a title, description, and dates in schedule order.');
+        return;
+      }
+      if (!main && (!/^\d{1,3}(?:\.\d{1,2})?$/.test(daywise.weight) || Number(daywise.weight) > 100)) {
+        setError('Enter a weight from 0 to 100%.');
+        return;
+      }
+      if (target.kind === 'project' && target.stage) { Keyboard.dismiss(); target.stage({ draft: daywise, person: selection.person.name }); return; }
     }
     if (!create && !selection.revision) return;
     if (target.kind === 'reassign' && target.stage && selection.revision) {
@@ -80,8 +100,8 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
     try {
       let taskId = id;
       if (create) {
-        taskId = await authClient.createTask(grant, scope ?? id, { ...draft, priority: priorities[draft.priority],
-          candidate: selection.person.key, requestKey }, request.signal);
+        taskId = main ? await authClient.createMainTask(grant, id, { ...fields, ...main, remark: remark.trim(), requestKey }, request.signal)
+          : await authClient.createTask(grant, scope ?? id, { ...daywise, requestKey }, request.signal);
       } else if (selection.revision) {
         await authClient.reassignTask(grant, id, selection.revision, selection.person.key, request.signal);
       }
@@ -91,7 +111,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
       const code = failure instanceof AuthError ? failure.code : null;
       if (code === 'expired') expire(grant.sessionToken);
       else {
-        setError(message(failure));
+        setError(assignmentError(failure));
         if (code === 'candidate-unavailable' || code === 'task-assignment-conflict') {
           setSelection(null);
           setStep(0);
@@ -124,24 +144,25 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
           <Field label="Description" value={draft.description} maxLength={255} editable={!busy}
             autoCapitalize="sentences" multiline style={styles.description} testID="assignment-description"
             onChangeText={(description) => setDraft({ ...draft, description })} />
+          {main ? <Field label="Remark" value={remark} maxLength={255} editable={!busy} testID="assignment-remark" onChangeText={setRemark} /> : <>
           <Text style={styles.label}>Priority</Text>
           <WorkspaceTabs labels={priorities} index={draft.priority} onSelect={(priority) => {
             if (!busy) setDraft({ ...draft, priority });
-          }} />
+          }} /></>}
         </> : <>
           <Field label="Start date" placeholder="DD.MM.YYYY" value={draft.start} maxLength={10}
             editable={!busy} testID="assignment-start" onChangeText={(start) => setDraft({ ...draft, start })} />
           <Field label="Due date" placeholder="DD.MM.YYYY" value={draft.due} maxLength={10}
             editable={!busy} testID="assignment-due" onChangeText={(due) => setDraft({ ...draft, due })} />
-          <Field label="Weight (%)" placeholder="0–100" value={draft.weight} maxLength={6} editable={!busy}
-            keyboardType="decimal-pad" testID="assignment-weight" onChangeText={(weight) => setDraft({ ...draft, weight })} />
+          {!main ? <Field label="Weight (%)" placeholder="0–100" value={draft.weight} maxLength={6} editable={!busy}
+            keyboardType="decimal-pad" testID="assignment-weight" onChangeText={(weight) => setDraft({ ...draft, weight })} /> : null}
         </>}
       </View> : <Text style={type.body}>Assign task T-{id} to {selection.person.name}?</Text>}
       {create && step === 1 ? <Action label="Continue to schedule" testID="assignment-schedule" onPress={() => {
         Keyboard.dismiss();
         if (!draft.module.trim() || !draft.description.trim()) setError('Enter the task title and description.');
         else { setError(''); setStep(2); }
-      }} /> : <Action label={busy ? 'Saving…' : create ? 'Create task'
+      }} /> : <Action label={busy ? 'Saving…' : main ? 'Create main task' : target.kind === 'project' && target.stage ? 'Add task to batch' : create ? 'Create task'
         : target.kind === 'reassign' && target.stage ? 'Add to batch' : 'Confirm reassignment'} icon="check"
         onPress={() => void submit()} busy={busy} testID="assignment-submit" />}
       {create && step === 2 ? <TextAction label="Back to details" disabled={busy} onPress={() => {
@@ -152,7 +173,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
         onSubmit={() => search(query)} onClear={query || term ? () => { setQuery(''); search(''); } : undefined} testID="assignment-search" />
       {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading eligible assignees…</Text> : null}
       {result.kind === 'error' ? <>
-        <FormMessage message={message(result.code ? new AuthError(result.code) : null)} />
+        <FormMessage message={assignmentError(result.code ? new AuthError(result.code) : null)} />
         <TextAction label="Try again" onPress={reload} />
       </> : null}
       {result.kind === 'ready' ? <>
@@ -178,6 +199,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
 }
 
 export function TaskReassignment({ id, onDone }: { id: number; onDone: () => void }) {
+  const styles = useStyles();
   const [open, setOpen] = useState(false);
   return open ? <Phase shift={14}>
     <Text accessibilityRole="header" style={styles.name}>Reassign task</Text>
@@ -185,16 +207,16 @@ export function TaskReassignment({ id, onDone }: { id: number; onDone: () => voi
   </Phase> : <TextAction label="Reassign task" testID="open-reassign" onPress={() => setOpen(true)} />;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   content: { gap: 16 },
   fields: { gap: 12 },
   people: { borderRadius: 8, borderWidth: 1, borderColor: color.edge, overflow: 'hidden' },
-  selected: { minHeight: 68, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 8, backgroundColor: '#1D293B' },
+  selected: { minHeight: 68, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 8, backgroundColor: color.accentSurface },
   person: { minHeight: 64, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.edge },
-  active: { backgroundColor: '#24344B' },
+  active: { backgroundColor: color.accentPressed },
   pressed: { opacity: 0.78 },
   copy: { flex: 1, gap: 4 },
   name: { color: color.text, fontSize: 16, lineHeight: 22, fontWeight: '600' },
   label: { color: color.text, fontSize: 14, fontWeight: '500' },
   description: { minHeight: 72, textAlignVertical: 'top' },
-});
+}));

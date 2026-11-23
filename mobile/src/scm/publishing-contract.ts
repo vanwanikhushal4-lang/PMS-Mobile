@@ -8,6 +8,9 @@ type FormFields = 'project' | 'date' | 'status' | 'license' | 'salesManager' | '
   | 'implementorEmail' | 'endCustomer' | 'endCustomerPhone';
 export type FormC = Record<FormFields, string> & {
   milestones: { name: string; description: string; responsibility: string; start: string; due: string }[];
+  versionId?: number;
+  submittedBy?: string;
+  assignments?: { product: string; quantity: string; implementorId: string; implementor: string }[];
 };
 export type PurchaseOrderDetail = {
   item: PurchaseOrder & { formStatus: string; paymentTerms: string; license: string; projectId: number | null };
@@ -82,6 +85,19 @@ export function decodePurchaseOrder(value: unknown): PurchaseOrderDetail | null 
   const labels = fields(form, ['project', 'date', 'status', 'license', 'salesManager', 'implementor', 'implementorPhone',
     'implementorEmail', 'endCustomer', 'endCustomerPhone'] as const);
   if (!labels) return null;
+  if ((form.versionId !== undefined && !id(form.versionId)) ||
+    (form.submittedBy !== undefined && typeof form.submittedBy !== 'string')) return null;
+  let assignments: FormC['assignments'];
+  if (form.assignments !== undefined) {
+    if (!Array.isArray(form.assignments) || form.assignments.length > 50) return null;
+    assignments = [];
+    for (const raw of form.assignments) {
+      const assignment = object(raw);
+      const values = assignment && fields(assignment, ['product', 'quantity', 'implementorId', 'implementor'] as const);
+      if (!values || !values.product || !values.quantity) return null;
+      assignments.push(values);
+    }
+  }
   const milestones: FormC['milestones'] = [];
   for (const raw of form.milestones as unknown[]) {
     const record = object(raw);
@@ -89,5 +105,6 @@ export function decodePurchaseOrder(value: unknown): PurchaseOrderDetail | null 
     if (!milestone || !milestone.name || milestones.some(({ name }) => name === milestone.name)) return null;
     milestones.push(milestone);
   }
-  return { item: detail, formC: { ...labels, milestones } };
+  return { item: detail, formC: { ...labels, milestones, ...(form.versionId !== undefined ? { versionId: form.versionId } : {}),
+    ...(form.submittedBy !== undefined ? { submittedBy: form.submittedBy } : {}), ...(assignments ? { assignments } : {}) } };
 }

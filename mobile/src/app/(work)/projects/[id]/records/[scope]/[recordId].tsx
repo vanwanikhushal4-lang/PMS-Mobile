@@ -3,15 +3,16 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AuthError, type Grant } from '../../../../../../scm/auth-api';
 import { authClient } from '../../../../../../scm/auth-config';
+import { documentCapability } from '../../../../../../scm/document-authoring';
 import { isProjectRecordScope, projectRecordSections, projectRecordTitles } from '../../../../../../scm/projects-contract';
 import { useProtectedRead } from '../../../../../../scm/protected-read';
 import { useSession } from '../../../../../../scm/session';
 import { FormMessage, Phase, TextAction } from '../../../../../../ui/Access';
 import { BrandedTopBar } from '../../../../../../ui/Brand';
-import { DetailRecord, Screen, type } from '../../../../../../ui/Primitives';
+import { DetailRecord, Screen, useTypography } from '../../../../../../ui/Primitives';
 import { ProjectAttachmentPanel } from '../../../../../../ui/ProjectAttachmentPanel';
 import { ProjectReviewActions } from '../../../../../../ui/ProjectReviewActions';
-import { color } from '../../../../../../ui/theme';
+import { createThemedStyles } from '../../../../../../ui/theme';
 
 function routeId(value: unknown) {
   if (typeof value !== 'string' || !/^[1-9]\d{0,9}$/.test(value)) return 0;
@@ -20,7 +21,9 @@ function routeId(value: unknown) {
 }
 
 export default function ProjectRecordScreen() {
-  const params = useLocalSearchParams<{ id: string; scope: string; recordId: string; source?: string }>();
+  const styles = useStyles();
+  const type = useTypography();
+  const params = useLocalSearchParams<{ id: string; scope: string; recordId: string; source?: string; saved?: string }>();
   const scope = isProjectRecordScope(params.scope) ? params.scope : null;
   const id = routeId(params.id);
   const recordId = routeId(params.recordId);
@@ -35,7 +38,10 @@ export default function ProjectRecordScreen() {
   const detail = result.kind === 'ready' ? result.data : null;
   const missing = result.kind === 'error' && (result.code === 'not-found' || result.code === 'forbidden');
   const fromReview = params.source === 'review' || params.source === 'submitted';
-  const backLabel = params.source === 'submitted' ? 'My requirements' : fromReview ? 'Document review' : 'Project records';
+  const fromMeetings = params.source === 'meetings';
+  const backLabel = fromMeetings ? 'Scheduled kickoffs' : params.source === 'submitted' ? 'My requirements' : fromReview ? 'Document review' : 'Project records';
+  const canEdit = detail?.canEdit && scope && scope !== 'kickoff' && state.kind === 'active' &&
+    state.session.identity.capabilities.includes(documentCapability(scope));
   const recordKey = `${scope}-${id}-${recordId}`;
   const [feedback, setFeedback] = useState<{ key: string; success: boolean; message: string } | null>(null);
   const message = feedback?.key === recordKey ? feedback : null;
@@ -45,6 +51,7 @@ export default function ProjectRecordScreen() {
 
   function back() {
     if (router.canGoBack()) router.back();
+    else if (fromMeetings) router.replace('/projects/meetings');
     else if (fromReview) router.replace('/projects/review');
     else if (id) router.replace({ pathname: '/projects/[id]', params: { id, view: 'records' } });
     else router.replace('/projects');
@@ -58,6 +65,10 @@ export default function ProjectRecordScreen() {
         <Text accessibilityRole="header" style={type.title}>{detail?.item.reference || title}</Text>
         {detail?.item.status ? <Text style={type.eyebrow}>{detail.item.status}</Text> : null}
         {detail ? <Text style={type.body}>{[detail.item.date, detail.item.format].filter(Boolean).join(' · ') || 'Date unavailable'}</Text> : null}
+        {detail && params.saved === '1' && !message ? <Text style={styles.success} accessibilityLiveRegion="polite">Document submitted for review</Text> : null}
+        {canEdit ? <TextAction label="Revise document" testID="open-document-revision" onPress={() => router.replace({
+          pathname: '/projects/[id]/documents/[scope]', params: { id, scope, recordId },
+        })} /> : null}
         {canSchedule ? <TextAction label="Schedule kickoff" material="glass" testID="open-kickoff" onPress={() => router.push({
           pathname: '/projects/[id]/kickoff/[recordId]', params: { id, recordId },
         })} /> : null}
@@ -81,6 +92,11 @@ export default function ProjectRecordScreen() {
             </View> : null;
           })}
           {!Object.keys(detail.fields).length ? <Text style={type.body}>No additional details were recorded.</Text> : null}
+          {detail.reviewHistory?.length ? <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Decision history</Text>
+            <DetailRecord rows={detail.reviewHistory.map((event) => [event.status,
+              [event.actor, event.at, event.reason].filter(Boolean).join(' · '), event.id])} />
+          </View> : null}
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>Files</Text>
             <ProjectAttachmentPanel key={`${scope}-${id}-${recordId}`} target={{ scope, id, recordId }} />
@@ -93,11 +109,11 @@ export default function ProjectRecordScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   content: { gap: 24, paddingTop: 12 },
   header: { gap: 8, borderBottomColor: color.edge, borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 16 },
   sections: { gap: 24 },
   section: { gap: 8 },
   sectionTitle: { color: color.text, fontSize: 18, lineHeight: 24, fontWeight: '600' },
   success: { color: color.success, fontSize: 16, fontWeight: '600' },
-});
+}));

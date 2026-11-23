@@ -5,13 +5,16 @@ import { authClient } from '../scm/auth-config';
 import { useProtectedRead } from '../scm/protected-read';
 import type { StandaloneTask, TaskContext } from '../scm/tasks-contract';
 import { AccessRail, FormMessage, Phase, SearchField, TextAction } from './Access';
-import { Action, Icon, type } from './Primitives';
+import { Action, Icon, useTypography } from './Primitives';
 import { TaskAssignmentForm } from './TaskAssignmentForm';
-import { color } from './theme';
+import { createThemedStyles, usePalette } from './theme';
 
 const steps = ['Product', 'Function', 'Assignee', 'Details', 'Schedule'];
 
 export function StandaloneTaskForm({ cancel, onDone }: { cancel: () => void; onDone: (id: number) => void }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
   const [context, setContext] = useState<TaskContext | null>(null);
@@ -80,6 +83,8 @@ export function StandaloneTaskForm({ cancel, onDone }: { cancel: () => void; onD
 function Choice({ label, items, value, onChange }: {
   label: string; items: readonly string[]; value: string; onChange: (value: string) => void;
 }) {
+  const styles = useStyles();
+  const type = useTypography();
   return <View style={styles.choices}>
     <Text style={styles.label}>{label}</Text>
     <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel={label}>
@@ -91,7 +96,7 @@ function Choice({ label, items, value, onChange }: {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   context: { padding: 16, gap: 4, borderWidth: 1, borderColor: color.edge, borderRadius: 8, backgroundColor: color.panel },
   label: { color: color.text, fontSize: 16, fontWeight: '600' },
   products: { borderWidth: 1, borderColor: color.edge, borderRadius: 8, overflow: 'hidden', backgroundColor: color.panel },
@@ -102,6 +107,6 @@ const styles = StyleSheet.create({
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   option: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: color.edge, borderRadius: 8 },
   active: { backgroundColor: color.raised, borderColor: color.blue },
-  selected: { ...type.body, color: color.blue, fontWeight: '600' },
+  selected: { color: color.blue, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   pressed: { opacity: 0.78 },
-});
+}));

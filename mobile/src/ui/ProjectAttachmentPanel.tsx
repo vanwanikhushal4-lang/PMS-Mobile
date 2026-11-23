@@ -7,8 +7,8 @@ import { authClient } from '../scm/auth-config';
 import { useProtectedRead } from '../scm/protected-read';
 import { useSession } from '../scm/session';
 import { FormMessage, Phase, TextAction } from './Access';
-import { Icon, type } from './Primitives';
-import { color } from './theme';
+import { Icon, useTypography } from './Primitives';
+import { createThemedStyles, usePalette } from './theme';
 
 const titles: Record<AttachmentKind, string> = {
   'masked-po': 'Masked purchase order',
@@ -24,6 +24,9 @@ const titles: Record<AttachmentKind, string> = {
 };
 
 export function ProjectAttachmentPanel({ target }: { target: AttachmentTarget }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   const { state, expire } = useSession();
   const { scope, id } = target;
   const recordId = 'recordId' in target ? target.recordId : 0;
@@ -101,7 +104,7 @@ export function ProjectAttachmentPanel({ target }: { target: AttachmentTarget })
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   content: { gap: 12 },
   rows: { overflow: 'hidden', borderRadius: 8, borderWidth: 1, borderColor: color.edge, backgroundColor: color.panel },
   row: { minHeight: 64, padding: 12, gap: 12, alignItems: 'center', flexDirection: 'row',
@@ -109,4 +112,4 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 4 },
   label: { color: color.text, fontWeight: '600', fontSize: 16 },
   pressed: { backgroundColor: color.raised },
-});
+}));

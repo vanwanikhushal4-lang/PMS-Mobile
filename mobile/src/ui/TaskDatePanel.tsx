@@ -6,8 +6,9 @@ import { useProtectedRead } from '../scm/protected-read';
 import { useSession } from '../scm/session';
 import type { TaskDates } from '../scm/tasks-contract';
 import { Field, FormMessage, Phase, TextAction } from './Access';
-import { Action, Icon, type } from './Primitives';
-import { color } from './theme';
+import { Action, Icon, useTypography } from './Primitives';
+import { TaskHistoryPages } from './TaskRegisters';
+import { createThemedStyles, usePalette } from './theme';
 
 const conflict = 'These dates have changed. Review the updated request before continuing.';
 
@@ -22,8 +23,13 @@ export function describeDateError(error: unknown) {
 }
 
 export function TaskDatePanel({ id, onChanged }: { id: number; onChanged: (action: 'request' | 'approve') => void }) {
+  const styles = useStyles();
+  const type = useTypography();
   const { state, expire } = useSession();
   const [editing, setEditing] = useState<'request' | 'approve' | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [pages, setPages] = useState<number[]>([]);
+  const before = pages.at(-1);
   const reviewedRevision = useRef<string | null>(null);
   const [start, setStart] = useState('');
   const [due, setDue] = useState('');
@@ -34,13 +40,13 @@ export function TaskDatePanel({ id, onChanged }: { id: number; onChanged: (actio
   useEffect(() => () => pending.current?.abort(), []);
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
     if (!authClient) return Promise.reject(new AuthError('unavailable'));
-    return authClient.taskDates(grant, id, signal);
-  }, [id]);
+    return authClient.taskDates(grant, id, signal, before);
+  }, [before, id]);
   const { result, reload } = useProtectedRead(read);
 
   function edit(dates: TaskDates, action: 'request' | 'approve') {
     setEditing(action);
-    reviewedRevision.current = action === 'approve' ? dates.revision : null;
+    reviewedRevision.current = action === 'approve' ? dates.revision : dates.scheduleRevision;
     setError('');
     if (action === 'request') {
       setStart(dates.start.slice(0, 10));
@@ -57,6 +63,11 @@ export function TaskDatePanel({ id, onChanged }: { id: number; onChanged: (actio
       return;
     }
     const revision = reviewedRevision.current;
+    if (action === 'request' && (dates.requestMode === 'none' || revision !== dates.scheduleRevision)) {
+      setEditing(null);
+      setError(conflict);
+      return;
+    }
     if (action === 'approve' && (!revision || revision !== dates.revision || !dates.canApprove)) {
       setEditing(null);
       setError(conflict);
@@ -70,12 +81,19 @@ export function TaskDatePanel({ id, onChanged }: { id: number; onChanged: (actio
     const { grant } = state;
     try {
       if (action === 'request') {
-        await authClient.requestTaskDates(grant, id, { start: reviseStart ? start.trim() : undefined, due: due.trim(), reason: reason.trim() }, request.signal);
+        const bindRevision = state.session.identity.capabilities.includes('tasks.dates.request-revision');
+        await authClient.requestTaskDates(grant, id, {
+          start: reviseStart ? start.trim() : undefined,
+          due: due.trim(),
+          reason: reason.trim(),
+          revision: bindRevision ? revision ?? undefined : undefined,
+        }, request.signal);
       } else if (revision) {
         await authClient.approveTaskDates(grant, id, revision, request.signal);
       }
       if (!request.signal.aborted) {
         setEditing(null);
+        setPages([]);
         reload();
         onChanged(action);
       }
@@ -124,17 +142,24 @@ export function TaskDatePanel({ id, onChanged }: { id: number; onChanged: (actio
           busy={busy} testID="date-submit" onPress={() => void submit(result.data, editing)} />
         <TextAction label="Cancel" disabled={busy} onPress={() => { Keyboard.dismiss(); setEditing(null); setError(''); }} />
       </View></Phase> : null}
-      {result.data.history.length ? <View style={styles.history}>
-        <Text accessibilityRole="header" style={styles.title}>Approval history</Text>
+      {result.data.history.length || pages.length ? <TextAction label={showHistory ? 'Hide approval history' : 'Approval history'}
+        onPress={() => setShowHistory(!showHistory)} /> : null}
+      {showHistory ? <Phase shift={10}><View style={styles.history}>
+        {!editing ? <TaskHistoryPages back={pages.length ? () => setPages((items) => items.slice(0, -1)) : undefined}
+          older={result.data.historyNext ? () => {
+            const next = result.data.historyNext!;
+            setPages((items) => items.at(-1) === next ? items : [...items, next]);
+          } : undefined} /> : null}
         {result.data.history.map((entry) => <View key={entry.id} style={styles.entry}>
           <Text style={type.eyebrow}>{[entry.approvedAt, entry.by].filter(Boolean).join(' · ')}</Text>
           <Text style={type.body}>{'Due ' + (entry.due || 'unset') + ' → ' + (entry.revisedDue || 'unset')}</Text>
           {entry.start !== entry.revisedStart
             ? <Text style={type.caption}>{'Start ' + (entry.start || 'unset') + ' → ' + (entry.revisedStart || 'unset')}</Text> : null}
           {entry.reason ? <Text style={type.caption}>{entry.reason}</Text> : null}
+          {entry.requestedBy || entry.requestedAt ? <Text style={type.caption}>Requested {[entry.requestedBy, entry.requestedAt].filter(Boolean).join(' · ')}</Text> : null}
         </View>)}
-        {result.data.hasMore ? <Text style={type.caption}>Showing the 20 latest approvals</Text> : null}
-      </View> : null}
+        {result.data.hasMore && result.data.historyNext === undefined ? <Text style={type.caption}>Showing the 20 latest approvals</Text> : null}
+      </View></Phase> : null}
     </> : null}
   </View>;
 }
@@ -143,6 +168,7 @@ export function DateProposalFields({ start, due, reason, onStart, onDue, onReaso
   start?: string; due: string; reason: string; onStart: (value: string) => void;
   onDue: (value: string) => void; onReason: (value: string) => void; busy?: boolean; requireReason?: boolean;
 }) {
+  const styles = useStyles();
   return <>
     {start !== undefined ? <Field label="Proposed start date" placeholder="DD.MM.YYYY" value={start}
       onChangeText={onStart} maxLength={10} editable={!busy} testID="date-request-start" /> : null}
@@ -157,6 +183,7 @@ export function DateProposalFields({ start, due, reason, onStart, onDue, onReaso
 export function DateComparison({ current, proposed }: {
   current: { start: string; due: string }; proposed?: { start: string; due: string };
 }) {
+  const styles = useStyles();
   return <View style={styles.dates}>
     <Dates label="Current dates" start={current.start} due={current.due} />
     {proposed ? <Dates label="Proposed dates" start={proposed.start} due={proposed.due} proposed /> : null}
@@ -164,6 +191,9 @@ export function DateComparison({ current, proposed }: {
 }
 
 function Dates({ label, start, due, proposed = false }: { label: string; start: string; due: string; proposed?: boolean }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   return <View style={[styles.summary, proposed && styles.proposed]}>
     <View style={styles.line}>
       <Icon name={proposed ? 'arrow' : 'work'} size={14} tint={proposed ? color.blue : color.subtle} />
@@ -174,12 +204,12 @@ function Dates({ label, start, due, proposed = false }: { label: string; start: 
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   panel: { gap: 12 },
   title: { color: color.text, fontSize: 17, lineHeight: 24, fontWeight: '600' },
   dates: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   summary: { flexGrow: 1, flexBasis: 128, borderRadius: 8, borderWidth: 1, borderColor: color.edge, padding: 12, gap: 4, backgroundColor: color.base },
-  proposed: { borderColor: '#435A7A', backgroundColor: '#1D293B' },
+  proposed: { borderColor: color.accentBorder, backgroundColor: color.accentSurface },
   line: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   value: { color: color.text, fontSize: 15, lineHeight: 22, fontVariant: ['tabular-nums'] },
   approved: { color: color.success },
@@ -187,4 +217,4 @@ const styles = StyleSheet.create({
   reason: { minHeight: 68, textAlignVertical: 'top' },
   history: { gap: 12, marginTop: 4 },
   entry: { gap: 4, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.edge },
-});
+}));

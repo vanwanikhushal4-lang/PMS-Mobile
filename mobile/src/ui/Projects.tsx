@@ -1,17 +1,22 @@
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
-import { AuthError } from '../scm/auth-api';
+import { AuthError, type Grant } from '../scm/auth-api';
 import { authClient } from '../scm/auth-config';
+import { documentCapability } from '../scm/document-authoring';
 import { projectRecordTitles, type Project, type ProjectRecordGroup, type ProjectRecordScope, type ProjectRecords } from '../scm/projects-contract';
 import { useSession } from '../scm/session';
+import { useProtectedRead } from '../scm/protected-read';
 import { FormMessage, Phase, TextAction } from './Access';
-import { Icon, type } from './Primitives';
+import { Icon, useTypography } from './Primitives';
 import { ProjectAttachmentPanel } from './ProjectAttachmentPanel';
 import { useReducedMotion } from './motion';
-import { color } from './theme';
+import { createThemedStyles, usePalette } from './theme';
 
 export function ProjectRow({ item, index, onPress }: { item: Project; index: number; onPress: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   const reduced = useReducedMotion();
   const [entry] = useState(() => new Animated.Value(reduced ? 1 : 0));
   const [scale] = useState(() => new Animated.Value(1));
@@ -58,6 +63,8 @@ export function ProjectRow({ item, index, onPress }: { item: Project; index: num
 }
 
 export function ProjectFavorite({ id, saved }: { id: number; saved: boolean }) {
+  const color = usePalette();
+  const styles = useStyles();
   const { state, expire } = useSession();
   const reduced = useReducedMotion();
   const [confirmed, setConfirmed] = useState(saved);
@@ -108,20 +115,47 @@ export function ProjectFavorite({ id, saved }: { id: number; saved: boolean }) {
 }
 
 export function ProjectRecordList({ records }: { records: ProjectRecords }) {
-  const [open, setOpen] = useState('');
+  const styles = useStyles();
   const groups: [string, ProjectRecordGroup, ProjectRecordScope][] = [
     ['Requirement documents', records.requirements, 'requirement'], ['Understanding documents', records.understanding, 'understanding'],
     ['Kickoff meetings', records.kickoff, 'kickoff'],
   ];
-  const available = groups.filter(([, group]) => group.items.length > 0);
-  if (!available.length) return <Text style={type.body}>This project has no linked records.</Text>;
   return <View style={styles.groups}>
-    {available.map(([label, group, scope]) => <View key={label} style={styles.group}>
+    {groups.map(([label, group, scope]) => <ProjectRecordCategory key={label} projectId={records.projectId} label={label} initial={group} scope={scope} />)}
+  </View>;
+}
+
+function ProjectRecordCategory({ projectId, label, initial, scope }: { projectId: number; label: string; initial: ProjectRecordGroup; scope: ProjectRecordScope }) {
+  const styles = useStyles();
+  const type = useTypography();
+  const { state } = useSession();
+  const [open, setOpen] = useState(0);
+  const [pages, setPages] = useState<number[]>([]);
+  const before = pages.at(-1);
+  const read = useCallback((grant: Grant, signal: AbortSignal) => {
+    if (before === undefined) return Promise.resolve(null);
+    return authClient ? authClient.projectRecordPage(grant, projectId, scope, before, signal) : Promise.reject(new AuthError('unavailable'));
+  }, [before, projectId, scope]);
+  const { result, reload } = useProtectedRead(read);
+  const group = before === undefined ? initial : result.kind === 'ready' ? result.data : null;
+  const next = group?.next;
+  const canAuthor = state.kind === 'active' && scope !== 'kickoff' && state.session.identity.capabilities.includes(documentCapability(scope));
+
+  return <View style={styles.group}>
       <Text accessibilityRole="header" style={styles.title}>{label}</Text>
+      {canAuthor ? <TextAction label={scope === 'requirement' ? 'New requirement document' : 'New understanding document'}
+        testID={`open-document-${scope}`} onPress={() => router.push({
+          pathname: '/projects/[id]/documents/[scope]', params: { id: projectId, scope },
+        })} /> : null}
+      {before !== undefined && result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading older records…</Text> : null}
+      {before !== undefined && result.kind === 'error' ? <>
+        <FormMessage message="Couldn’t load older records." /><TextAction label="Try again" onPress={reload} />
+      </> : null}
+      {group && !group.items.length ? <Text style={type.caption}>No linked records.</Text> : null}
+      {group?.items.length ? <Phase key={before ?? 'first'} shift={8}>
       <View style={styles.register}>
         {group.items.map((item, index) => {
-          const key = scope + '-' + item.id;
-          const action = open === key ? 'Hide files' : 'Files';
+          const action = open === item.id ? 'Hide files' : 'Files';
           const name = item.reference || item.format || projectRecordTitles[scope];
           const accessibleName = !item.reference && item.date ? `${name}, ${item.date}` : name;
           return <View key={item.id} style={[styles.record, index > 0 && styles.divided]}>
@@ -131,27 +165,31 @@ export function ProjectRecordList({ records }: { records: ProjectRecords }) {
             <View style={styles.recordActions}>
               <TextAction label="Details" accessibilityLabel={'Details for ' + accessibleName} onPress={() => router.push({
                 pathname: '/projects/[id]/records/[scope]/[recordId]',
-                params: { id: records.projectId, scope, recordId: item.id },
+                params: { id: projectId, scope, recordId: item.id },
               })} />
               <TextAction label={action} accessibilityLabel={action + ' for ' + accessibleName}
-                onPress={() => setOpen((current) => current === key ? '' : key)} />
+                onPress={() => setOpen((current) => current === item.id ? 0 : item.id)} />
             </View>
-            {open === key ? <Phase shift={8}>
-              <ProjectAttachmentPanel target={{ scope, id: records.projectId, recordId: item.id }} />
+            {open === item.id ? <Phase shift={8}>
+              <ProjectAttachmentPanel target={{ scope, id: projectId, recordId: item.id }} />
             </Phase> : null}
           </View>;
         })}
       </View>
-      {group.hasMore ? <Text style={type.caption}>Showing the 20 most recent records.</Text> : null}
-    </View>)}
+      </Phase> : null}
+      {before !== undefined ? <TextAction label="Newer records" onPress={() => { setOpen(0); setPages((current) => current.slice(0, -1)); }} /> : null}
+      {next ? <TextAction label="Older records" onPress={() => {
+        setOpen(0); setPages((current) => current.at(-1) === next ? current : [...current, next]);
+      }} /> : null}
+      {group?.hasMore && next === undefined ? <Text style={type.caption}>Showing the 20 most recent records.</Text> : null}
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   row: { minHeight: 64, flexDirection: 'row', gap: 16, alignItems: 'center', borderColor: color.edge, borderWidth: 1,
     borderRadius: 8, backgroundColor: color.panel, padding: 16 },
   pressed: { backgroundColor: color.raised },
-  projectIcon: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#23344C' },
+  projectIcon: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accentSurface },
   copy: { flex: 1, gap: 4 },
   title: { color: color.text, fontSize: 17, lineHeight: 24, fontWeight: '600' },
   favorite: { gap: 6 },
@@ -164,4 +202,4 @@ const styles = StyleSheet.create({
   record: { paddingVertical: 12, gap: 4, minHeight: 56 },
   recordActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20 },
   divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.edge },
-});
+}));

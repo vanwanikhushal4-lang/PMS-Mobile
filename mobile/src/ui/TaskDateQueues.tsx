@@ -1,21 +1,24 @@
 import { useCallback, useState } from 'react';
-import { I18nManager, Pressable, StyleSheet, Text, View } from 'react-native';
+import { I18nManager, Pressable, Text, View } from 'react-native';
 import { AuthError, type Grant } from '../scm/auth-api';
 import { authClient } from '../scm/auth-config';
 import { useProtectedRead } from '../scm/protected-read';
 import type { DateQueue } from '../scm/tasks-contract';
 import { FormMessage, Phase, TextAction } from './Access';
 import { BulkTaskDates } from './BulkTaskDates';
-import { Action, Icon, type } from './Primitives';
+import { Action, Icon, useTypography } from './Primitives';
 import { TaskDatePanel } from './TaskDatePanel';
 import { WorkspaceTabs } from './Workspace';
-import { color } from './theme';
+import { createThemedStyles, usePalette } from './theme';
 
 const options = ['My requests', 'Team tasks', 'Approvals'];
 const queues: DateQueue[] = ['mine', 'team', 'review'];
 const emptyMessages = ['You have no date requests.', 'You have no team tasks available for revision.', 'You have no date requests to approve.'];
 
 export function TaskDateQueues({ initialTask }: { initialTask: number | null }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   const [tab, setTab] = useState({ index: 0, shift: 0 });
   const [open, setOpen] = useState<number | null>(initialTask);
   const [pages, setPages] = useState<number[]>([]);
@@ -91,7 +94,7 @@ export function TaskDateQueues({ initialTask }: { initialTask: number | null }) 
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   content: { gap: 16 },
   rows: { gap: 8 },
   card: { borderRadius: 8, borderWidth: 1, borderColor: color.edge, backgroundColor: color.panel, overflow: 'hidden' },
@@ -102,4 +105,4 @@ const styles = StyleSheet.create({
   success: { color: color.success, fontSize: 16, fontWeight: '600' },
   details: { paddingHorizontal: 12, paddingBottom: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-});
+}));

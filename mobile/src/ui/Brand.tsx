@@ -1,13 +1,14 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState, type PropsWithChildren } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, Text, View } from 'react-native';
 import { GlassLayer, useGlassControls } from './Glass';
 import { useArrival, useReducedMotion } from './motion';
-import { color } from './theme';
+import { createThemedStyles } from './theme';
 
 const mark = require('../../assets/velox-mark.png');
 
 export function VeloxMark({ prominent = false }: { prominent?: boolean }) {
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const [phase] = useState(() => new Animated.Value(reduced ? 1 : 0));
 
@@ -44,6 +45,7 @@ export function VeloxMark({ prominent = false }: { prominent?: boolean }) {
 }
 
 export function BrandedTopBar({ children }: PropsWithChildren) {
+  const styles = useStyles();
   const glass = useGlassControls();
   return <View style={styles.bar}>
     <View style={[styles.navigation, glass && styles.glassNavigation]}>
@@ -55,6 +57,7 @@ export function BrandedTopBar({ children }: PropsWithChildren) {
 }
 
 export function WorkspaceHeading({ title, context }: { title: string; context?: string }) {
+  const styles = useStyles();
   const entrance = useArrival(0, 9);
   return <Animated.View style={[styles.heading, entrance]}>
     <View style={styles.headingCopy}>
@@ -65,7 +68,7 @@ export function WorkspaceHeading({ title, context }: { title: string; context?: 
   </Animated.View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   plate: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F5F7FA' },
   largePlate: { width: 44, height: 44, borderRadius: 12 },
   mark: { width: 20, height: 20 },
@@ -77,4 +80,4 @@ const styles = StyleSheet.create({
   headingCopy: { flex: 1, gap: 5 },
   context: { color: color.blue, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   title: { color: color.text, fontSize: 32, lineHeight: 38, letterSpacing: -0.85, fontWeight: '700' },
-});
+}));

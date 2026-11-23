@@ -24,7 +24,8 @@ export function useProtectedRead<T>(read: Read<T>) {
       if (!request.signal.aborted) setSettled((previous) => ({
         read, token: sessionToken, revision, result,
         lastReady: result.kind === 'ready' ? result.data
-          : previous?.read === read && previous.token === sessionToken ? previous.lastReady : null,
+          : result.kind === 'error' && (result.code === 'forbidden' || result.code === 'not-found') ? null
+            : previous?.read === read && previous.token === sessionToken ? previous.lastReady : null,
       }));
     };
     void read({ sessionToken, expiresAt }, request.signal)

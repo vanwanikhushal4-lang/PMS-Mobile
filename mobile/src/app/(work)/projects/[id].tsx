@@ -1,24 +1,29 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { I18nManager, StyleSheet, Text, View } from 'react-native';
+import { I18nManager, Text, View } from 'react-native';
 import { AuthError, type Grant } from '../../../scm/auth-api';
 import { authClient } from '../../../scm/auth-config';
 import { useProtectedRead } from '../../../scm/protected-read';
 import { useSession } from '../../../scm/session';
 import { FormMessage, Phase, TextAction } from '../../../ui/Access';
 import { BrandedTopBar } from '../../../ui/Brand';
-import { DetailRecord, Screen, type } from '../../../ui/Primitives';
+import { DetailRecord, Screen, useTypography } from '../../../ui/Primitives';
 import { ProjectFavorite, ProjectRecordList } from '../../../ui/Projects';
 import { ProjectTasks, type TaskView } from '../../../ui/ProjectTasks';
+import { TaskRegister } from '../../../ui/TaskRegisters';
 import { WorkspaceTabs } from '../../../ui/Workspace';
-import { color } from '../../../ui/theme';
+import { createThemedStyles } from '../../../ui/theme';
 
 const views = ['List', 'Board', 'Timeline', 'Records'] as const;
 const taskViews: TaskView[] = ['list', 'board', 'timeline'];
 
 export default function ProjectDetailScreen() {
+  const styles = useStyles();
+  const type = useTypography();
   const { state } = useSession();
   const canReadTasks = state.kind === 'active' && state.session.identity.capabilities.includes('tasks.assigned-by-me');
+  const canReadMain = state.kind === 'active' && state.session.identity.capabilities.includes('tasks.main.read');
+  const [showMain, setShowMain] = useState(false);
   const { id, created, view } = useLocalSearchParams<{ id: string; created?: string; view?: string }>();
   const [pane, setPane] = useState(() => ({ index: view === 'records' ? 3 : 0, shift: 0 }));
   const records = !canReadTasks || pane.index === 3;
@@ -48,6 +53,8 @@ export default function ProjectDetailScreen() {
           <Text accessibilityRole="header" style={styles.title}>{item.name || 'Unnamed project'}</Text>
           {item.customer ? <Text style={type.body}>{item.customer}</Text> : null}
         </View>
+        {showMain && canReadMain ? <TaskRegister key={item.id} project={item} close={() => setShowMain(false)} /> : <>
+        {canReadMain ? <TextAction label="Main tasks" testID="open-main-tasks" onPress={() => setShowMain(true)} /> : null}
         {canReadTasks ? <WorkspaceTabs labels={views} index={pane.index} onSelect={(index) => setPane((current) => index === current.index ? current : {
           index, shift: 18 * Math.sign(index - current.index) * (I18nManager.isRTL ? -1 : 1),
         })} /> : null}
@@ -58,6 +65,7 @@ export default function ProjectDetailScreen() {
           ]} />
           <ProjectRecordsPane id={item.id} />
         </Phase> : null}
+        </>}
       </Phase> : <Text accessibilityRole="header" style={type.title}>Project</Text>}
       {result.kind === 'loading' ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading project…</Text> : null}
       {result.kind === 'error' ? <>
@@ -69,6 +77,8 @@ export default function ProjectDetailScreen() {
 }
 
 function ProjectRecordsPane({ id }: { id: number }) {
+  const styles = useStyles();
+  const type = useTypography();
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
     if (!authClient) return Promise.reject(new AuthError('unavailable'));
     return authClient.projectRecords(grant, id, signal);
@@ -86,7 +96,7 @@ function ProjectRecordsPane({ id }: { id: number }) {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   content: { gap: 20, marginTop: 12 },
   heading: { gap: 8 },
   success: { color: color.success, fontSize: 16, fontWeight: '600' },
@@ -94,4 +104,4 @@ const styles = StyleSheet.create({
   title: { color: color.text, fontSize: 30, lineHeight: 36, letterSpacing: -0.6, fontWeight: '700' },
   section: { gap: 12 },
   sectionTitle: { fontSize: 20, fontWeight: '600', color: color.text },
-});
+}));

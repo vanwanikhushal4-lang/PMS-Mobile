@@ -7,7 +7,7 @@ import { authConfig, frontendPreview } from './auth-config';
 import { preview } from './frontend-preview';
 import { decodeScheduledKickoff, kickoffMaxFile, validKickoffFilename, type KickoffDraft } from './kickoff-contract';
 
-function selectedFile(asset: DocumentPickerAsset) {
+export function selectedFile(asset: DocumentPickerAsset) {
   if (!validKickoffFilename(asset.name)) throw new AuthError('invalid-kickoff-file');
   try {
     if (Platform.OS === 'web') {

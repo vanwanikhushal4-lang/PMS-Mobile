@@ -1,16 +1,16 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Keyboard, StyleSheet, Text, View } from 'react-native';
+import { Animated, Keyboard, Text, View } from 'react-native';
 import { AuthError } from '../scm/auth-api';
 import { authClient, authConfig } from '../scm/auth-config';
 import type { AuthStep } from '../scm/auth-contract';
 import { useSession } from '../scm/session';
 import { AccessRail, Field, FormMessage, Phase, TextAction } from '../ui/Access';
 import { BrandedTopBar } from '../ui/Brand';
-import { Action, Icon, Screen, type } from '../ui/Primitives';
+import { Action, Icon, Screen, useTypography } from '../ui/Primitives';
 import { SetupCode } from '../ui/SetupCode';
 import { useArrival } from '../ui/motion';
-import { color } from '../ui/theme';
+import { createThemedStyles } from '../ui/theme';
 
 type Pending = Extract<AuthStep, { kind: 'challenge' | 'enrollment' }>;
 type Stage = { kind: 'account' } | { kind: 'recover' } | { kind: 'reset-done' }
@@ -29,6 +29,8 @@ function failure(reason: Extract<AuthStep, { kind: 'rejected' }>['reason']) {
 }
 
 export default function SignInScreen() {
+  const styles = useStyles();
+  const type = useTypography();
   const router = useRouter();
   const { accept } = useSession();
   const [stage, setStage] = useState<Stage>({ kind: 'account' });
@@ -130,7 +132,7 @@ export default function SignInScreen() {
     account: 'Sign in to SCM', mfa: stage.kind === 'mfa' && stage.pending.kind === 'enrollment' ? 'Set up your authenticator' : 'Verify your sign-in',
     recover: 'Recover your account', 'recover-code': 'Enter your recovery code', reset: 'Set a new password', 'reset-done': 'Password updated',
   }[stage.kind];
-  let hint = 'Use the company code and credentials you use for SCM';
+  let hint = 'Enter your company code and the credentials your company set up for PMS.';
   if (stage.kind === 'mfa') {
     hint = stage.pending.kind === 'enrollment' ? 'Scan the code or enter the setup key in your authenticator, then verify with the code it generates'
       : stage.pending.method === 'sms' ? `Enter the code sent by text${stage.pending.maskedDestination ? ` to ${stage.pending.maskedDestination}` : ''}`
@@ -182,10 +184,10 @@ export default function SignInScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   head: { gap: 24, marginBottom: 32 }, environment: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   heading: { gap: 8 }, group: { gap: 16 }, links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
   channel: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   option: { paddingVertical: 12, paddingHorizontal: 12, minHeight: 44, borderRadius: 8, borderWidth: 1, borderColor: color.edge, color: color.muted, fontSize: 14 },
   selected: { borderColor: color.blue, backgroundColor: color.panel, color: color.text },
-});
+}));

@@ -3,10 +3,11 @@ import { Animated, Easing, Pressable, StyleSheet, Text, TextInput, View, type Te
 import { Icon } from './Primitives';
 import { GlassLayer, useGlassControls } from './Glass';
 import { useReducedMotion } from './motion';
-import { color } from './theme';
+import { createThemedStyles, usePalette } from './theme';
 
 const ease = Easing.out(Easing.cubic);
 export function Phase({ children, shift = 0 }: PropsWithChildren<{ shift?: number }>) {
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const [phase] = useState(() => new Animated.Value(reduced ? 1 : 0));
   useEffect(() => {
@@ -24,6 +25,8 @@ export function Phase({ children, shift = 0 }: PropsWithChildren<{ shift?: numbe
 }
 
 export function AccessRail({ labels, index }: { labels: readonly string[]; index: number }) {
+  const color = usePalette();
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const [current] = useState(() => new Animated.Value(index));
   const [width, setWidth] = useState(0);
@@ -42,6 +45,8 @@ export function AccessRail({ labels, index }: { labels: readonly string[]; index
 }
 
 export function Field({ label, secret = false, ...props }: TextInputProps & { label: string; secret?: boolean }) {
+  const color = usePalette();
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const [shown, setShown] = useState(false);
   const [focus] = useState(() => new Animated.Value(0));
@@ -71,6 +76,7 @@ export function Field({ label, secret = false, ...props }: TextInputProps & { la
 export function TextAction({ label, onPress, disabled = false, testID, accessibilityLabel, material }: {
   label: string; onPress: () => void; disabled?: boolean; testID?: string; accessibilityLabel?: string; material?: 'glass';
 }) {
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   const glass = useGlassControls() && material === 'glass';
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
@@ -86,6 +92,8 @@ export function SearchField({ label, placeholder, value, onChange, onSubmit, onC
   label: string; placeholder: string; value: string; onChange: (value: string) => void;
   onSubmit: () => void; onClear?: () => void; testID: string;
 }) {
+  const color = usePalette();
+  const styles = useStyles();
   const glass = useGlassControls();
   return <View style={[styles.inputFrame, glass && styles.glassSearchFrame]}>
     <GlassLayer radius={26} />
@@ -106,6 +114,7 @@ export function SearchField({ label, placeholder, value, onChange, onSubmit, onC
 }
 
 export function FormMessage({ message }: { message: string }) {
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const [arrival] = useState(() => new Animated.Value(reduced ? 1 : 0));
   useEffect(() => {
@@ -118,7 +127,7 @@ export function FormMessage({ message }: { message: string }) {
     style={[styles.error, { opacity: reduced ? 1 : arrival }]}>{message}</Animated.Text>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   phase: { gap: 20 }, railLabels: { flexDirection: 'row', paddingBottom: 8 },
   railLabel: { flex: 1, fontSize: 13, fontWeight: '500', paddingEnd: 4 },
   rail: { height: 2, backgroundColor: color.edge }, railMarker: { backgroundColor: color.blue, height: 2 },
@@ -138,4 +147,4 @@ const styles = StyleSheet.create({
   focused: { borderColor: color.blue },
   textAction: { color: color.blue, fontSize: 15, fontWeight: '500' },
   error: { color: color.error, backgroundColor: color.panel, padding: 12, fontSize: 14, lineHeight: 20, borderRadius: 8, borderLeftWidth: 2, borderLeftColor: color.error },
-});
+}));

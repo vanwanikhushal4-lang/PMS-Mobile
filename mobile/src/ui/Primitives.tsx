@@ -4,9 +4,10 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg';
 import { GlassLayer, NativeTabBar, useGlassControls } from './Glass';
 import { useReducedMotion } from './motion';
-import { color } from './theme';
+import { createThemedStyles, usePalette } from './theme';
 
-export function Icon({ name, size = 18, tint = color.muted, filled = false }: { name: 'arrow' | 'back' | 'refresh' | 'link' | 'lock' | 'check' | 'eye' | 'eye-off' | 'exit' | 'projects' | 'work' | 'service' | 'profile' | 'search' | 'bookmark'; size?: number; tint?: ColorValue; filled?: boolean }) {
+export function Icon({ name, size = 18, tint, filled = false }: { name: 'arrow' | 'back' | 'refresh' | 'link' | 'lock' | 'check' | 'eye' | 'eye-off' | 'exit' | 'projects' | 'work' | 'briefcase' | 'service' | 'profile' | 'search' | 'bookmark' | 'sun' | 'moon'; size?: number; tint?: ColorValue; filled?: boolean }) {
+  const color = usePalette();
   const path = {
     arrow: 'M4 12h15m-6-6 6 6-6 6', back: 'M20 12H5m6 6-6-6 6-6',
     refresh: 'M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5m-4 4a8 8 0 0 0 14 5l3-3m0 5v-5h-5',
@@ -17,17 +18,21 @@ export function Icon({ name, size = 18, tint = color.muted, filled = false }: { 
     exit: 'M10 17l5-5-5-5m5 5H3m10-9h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5',
     projects: 'M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7m0 2h18',
     work: 'M9 11l2 2 4-4m-6 8h6M8 4H6a2 2 0 0 0-2 2v14h16V6a2 2 0 0 0-2-2h-2M9 3h6v4H9z',
+    briefcase: 'M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zm0 4h18m-10 0v2h2v-2',
     service: 'M4 13v-1a8 8 0 0 1 16 0v1m-13 6H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h2zm10 0h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2h-2zm2 0c0 2-2 3-6 3',
     profile: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2c0-3 4-5 8-5s8 2 8 5v2',
     search: 'M16 11a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm-1.5 3.5L20 20',
     bookmark: 'M6 3h12v18l-6-4-6 4z',
+    sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5m-3 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+    moon: 'M20.8 14.7A9 9 0 0 1 9.3 3.2 9 9 0 1 0 20.8 14.7Z',
   }[name];
   return <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-    <Path d={path} stroke={tint} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" fill={filled ? tint : 'none'} />
+    <Path d={path} stroke={tint ?? color.muted} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" fill={filled ? tint ?? color.muted : 'none'} />
   </Svg>;
 }
 
 export function Screen({ children, keyboard = false, workspace = false }: PropsWithChildren<{ keyboard?: boolean; workspace?: boolean }>) {
+  const styles = useStyles();
   const nativeTabBar = useContext(NativeTabBar);
   const { bottom } = useSafeAreaInsets();
   // The floating bar can overlap a scroll view nested in a project stack.
@@ -48,6 +53,8 @@ export function Screen({ children, keyboard = false, workspace = false }: PropsW
 export function Action({ label, onPress, icon = 'arrow', secondary = false, busy = false, testID }: {
   label: string; onPress: () => void; icon?: 'arrow' | 'back' | 'refresh' | 'lock' | 'exit' | 'check'; secondary?: boolean; busy?: boolean; testID?: string;
 }) {
+  const color = usePalette();
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const glass = useGlassControls();
   const [scale] = useState(() => new Animated.Value(1));
@@ -71,23 +78,25 @@ export function Action({ label, onPress, icon = 'arrow', secondary = false, busy
   </Animated.View>;
 }
 
-export function DetailRecord({ rows, selectable = false }: { rows: readonly (readonly [string, string])[]; selectable?: boolean }) {
+export function DetailRecord({ rows, selectable = false }: { rows: readonly (readonly [label: string, value: string, key?: string | number])[]; selectable?: boolean }) {
+  const styles = useStyles();
+  const type = useTypography();
   return <View style={styles.record}>
-    {rows.map(([label, value], index) => <View key={label} style={[styles.detail, index > 0 && styles.divided]}>
+    {rows.map(([label, value, key], index) => <View key={key ?? label} style={[styles.detail, index > 0 && styles.divided]}>
       <Text style={type.caption}>{label}</Text>
       <Text selectable={selectable && !!value} style={value ? styles.value : type.caption}>{value || 'Not provided'}</Text>
     </View>)}
   </View>;
 }
 
-export const type = StyleSheet.create({
+export const useTypography = createThemedStyles((color) => ({
   eyebrow: { color: color.cyan, fontSize: 13, fontWeight: '500' },
   title: { color: color.text, fontSize: 36, lineHeight: 44, letterSpacing: -0.7, fontWeight: '500' },
   body: { color: color.muted, fontSize: 16, lineHeight: 24 },
   caption: { color: color.subtle, fontSize: 13, lineHeight: 20 },
-});
+}));
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   root: { flex: 1, backgroundColor: color.base },
   safe: { flex: 1 },
   content: { flexGrow: 1, width: '100%', maxWidth: 525, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
@@ -102,4 +111,4 @@ const styles = StyleSheet.create({
   detail: { minHeight: 56, paddingVertical: 12, justifyContent: 'center', gap: 4 },
   divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.edge },
   value: { color: color.text, fontSize: 17, fontWeight: '500' },
-});
+}));

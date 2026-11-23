@@ -7,9 +7,11 @@ export type AssignedTask = {
 };
 export type AssignedTaskPage = { items: AssignedTask[]; next: number | null };
 export type WorkLog = {
-  taskId: number; items: { id: number; date: string; note: string; status: string; author: string }[];
-  hasMore: boolean; date: string; completed: boolean; loggedToday: boolean;
+  taskId: number; items: WorkLogEntry[];
+  hasMore: boolean; date: string; completed: boolean; loggedToday: boolean; next?: number | null;
 };
+export type WorkLogEntry = { id: number; date: string; note: string; status: string; author: string;
+  actions?: { revision: string; edit: boolean; remove: boolean } };
 export type DateQueue = 'mine' | 'team' | 'review';
 export type DateApproval = { id: number; revision: string };
 export type DateProposal = DateApproval & { start: string; due: string; reason: string };
@@ -21,10 +23,14 @@ export type TaskTransfer = { id: number; revision: string; candidate: string };
 export type TaskDraft = {
   module: string; description: string; start: string; due: string; priority: string; weight: string; candidate: string; requestKey: string;
 };
+export type DaywiseDraft = Omit<TaskDraft, 'requestKey'>;
+export type MainTaskDraft = Omit<DaywiseDraft, 'priority' | 'weight'> & { remark: string; requestKey: string };
 export type TaskDates = {
   taskId: number; start: string; due: string; approval: string; requestedStart: string; requestedDue: string; reason: string;
   revision: string | null; scheduleRevision: string | null; requestMode: 'due' | 'schedule' | 'none'; canApprove: boolean; hasMore: boolean;
-  history: { id: number; start: string; due: string; revisedStart: string; revisedDue: string; approvedAt: string; by: string; reason: string }[];
+  history: { id: number; start: string; due: string; revisedStart: string; revisedDue: string; approvedAt: string; by: string; reason: string;
+    requestedBy?: string; requestedAt?: string }[];
+  historyNext?: number | null;
 };
 
 function object(value: unknown): Record<string, unknown> | null {
@@ -126,7 +132,11 @@ export function decodeTaskContexts(value: unknown) {
   return { items, hasMore: body.hasMore, functions, responsibilities };
 }
 
-export function decodeTaskDates(value: unknown): TaskDates | null {
+function validHistoryCursor(cursor: unknown, last: number | undefined, hasMore: boolean) {
+  return cursor === undefined || (hasMore ? id(cursor) && cursor === last : cursor === null);
+}
+
+export function decodeTaskDates(value: unknown, before?: number): TaskDates | null {
   const body = object(value);
   if (body?.kind !== 'task-dates' || !id(body.taskId) || typeof body.canApprove !== 'boolean' || typeof body.hasMore !== 'boolean'
     || !Array.isArray(body.history) || body.history.length > 20 || (body.hasMore && body.history.length !== 20)) return null;
@@ -140,17 +150,21 @@ export function decodeTaskDates(value: unknown): TaskDates | null {
   for (const raw of body.history as unknown[]) {
     const row = object(raw);
     if (!row) return null;
-    const { id: number, start, due, revisedStart, revisedDue, approvedAt, by, reason } = row;
+    const { id: number, start, due, revisedStart, revisedDue, approvedAt, by, reason, requestedBy, requestedAt } = row;
     const previous = history.at(-1);
-    if (!id(number) || (previous && number >= previous.id) || !label(start) || !label(due) || !label(revisedStart)
+    if (!id(number) || (before !== undefined && number >= before) || (previous && number >= previous.id) || !label(start) || !label(due) || !label(revisedStart)
       || !label(revisedDue) || !label(approvedAt) || !label(by) || !label(reason)) return null;
-    history.push({ id: number, start, due, revisedStart, revisedDue, approvedAt, by, reason });
+    if ((requestedBy !== undefined && !label(requestedBy)) || (requestedAt !== undefined && !label(requestedAt))) return null;
+    history.push({ id: number, start, due, revisedStart, revisedDue, approvedAt, by, reason,
+      ...(requestedBy === undefined ? {} : { requestedBy }), ...(requestedAt === undefined ? {} : { requestedAt }) });
   }
+  const { historyNext } = body;
+  if (!validHistoryCursor(historyNext, history.at(-1)?.id, body.hasMore) || (before !== undefined && historyNext === undefined)) return null;
   return { taskId: body.taskId, start, due, approval, requestedStart, requestedDue, reason,
-    revision, scheduleRevision, requestMode, canApprove: body.canApprove, history, hasMore: body.hasMore };
+    revision, scheduleRevision, requestMode, canApprove: body.canApprove, history, hasMore: body.hasMore, ...(historyNext === undefined ? {} : { historyNext: historyNext as number | null }) };
 }
 
-export function decodeWorkLog(value: unknown): WorkLog | null {
+export function decodeWorkLog(value: unknown, before?: number): WorkLog | null {
   const body = object(value);
   if (body?.kind !== 'task-work-log' || !id(body.taskId) || typeof body.hasMore !== 'boolean'
     || typeof body.date !== 'string' || !/^\d{2}\.\d{2}\.\d{4}$/.test(body.date)
@@ -162,9 +176,15 @@ export function decodeWorkLog(value: unknown): WorkLog | null {
     if (!row) return null;
     const { id: number, date, note, status, author } = row;
     const previous = items.at(-1);
-    if (!id(number) || (previous && number >= previous.id) || !label(date) || !label(status) || !label(author)
+    if (!id(number) || (before !== undefined && number >= before) || (previous && number >= previous.id) || !label(date) || !label(status) || !label(author)
       || typeof note !== 'string' || note.length > 16_384) return null;
-    items.push({ id: number, date, note, status, author });
+    if (row.actions === undefined) { items.push({ id: number, date, note, status, author }); continue; }
+    const actions = object(row.actions);
+    if (!actions || !revisionToken(actions.revision) || typeof actions.edit !== 'boolean' || typeof actions.remove !== 'boolean') return null;
+    items.push({ id: number, date, note, status, author, actions: { revision: actions.revision, edit: actions.edit, remove: actions.remove } });
   }
-  return { taskId: body.taskId, items, hasMore: body.hasMore, date: body.date, completed: body.completed, loggedToday: body.loggedToday };
+  const { next } = body;
+  if (!validHistoryCursor(next, items.at(-1)?.id, body.hasMore) || (before !== undefined && next === undefined)) return null;
+  return { taskId: body.taskId, items, hasMore: body.hasMore, date: body.date, completed: body.completed, loggedToday: body.loggedToday,
+    ...(next === undefined ? {} : { next: next as number | null }) };
 }

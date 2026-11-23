@@ -15,21 +15,52 @@ export async function openAttachment(target: AttachmentTarget, asset: Attachment
   if (frontendPreview) {
     const file = preview.attachment(target, asset.kind);
     if (!file) throw new AuthError('not-found');
-    if (signal.aborted) throw new AuthError('transport');
-    if (Platform.OS === 'web') {
-      onReady();
-      const anchor = document.createElement('a');
-      anchor.href = file.uri;
-      anchor.download = file.name;
-      document.body.appendChild(anchor);
-      try { anchor.click(); } finally { anchor.remove(); }
-    } else {
-      const source = new File(file.uri);
-      await stageAndOpen(source.readableStream(), asset, source.size, signal, () => {}, onProgress, onReady);
-    }
+    return openPickedFile(file, asset, signal, onProgress, onReady);
+  }
+  return openGeneratedFile('projects/attachments/download', { ...target, kind: asset.kind }, asset, grant, signal, onProgress, onReady);
+}
+
+type FilePresentation = Pick<Attachment, 'name' | 'mimeType'>;
+
+export async function openPickedFile(file: { uri: string; name: string }, asset: FilePresentation, signal: AbortSignal,
+                                     onProgress: (percent: number | null) => void, onReady: () => void) {
+  if (signal.aborted) throw new AuthError('transport');
+  if (Platform.OS === 'web') {
+    onReady();
+    const anchor = document.createElement('a');
+    anchor.href = file.uri;
+    anchor.download = file.name;
+    document.body.appendChild(anchor);
+    try { anchor.click(); } finally { anchor.remove(); }
+  } else {
+    const source = new File(file.uri);
+    await stageAndOpen(source.readableStream(), asset, source.size, signal, () => {}, onProgress, onReady);
+  }
+}
+
+export async function openMemoryAttachment(content: string | Uint8Array<ArrayBuffer>, asset: FilePresentation, signal: AbortSignal,
+                                           onProgress: (percent: number | null) => void, onReady: () => void) {
+  if (signal.aborted) throw new AuthError('transport');
+  if (Platform.OS === 'web') {
+    const uri = URL.createObjectURL(new Blob([content], { type: asset.mimeType }));
+    try { await openPickedFile({ uri, name: asset.name }, asset, signal, onProgress, onReady); }
+    finally { setTimeout(() => URL.revokeObjectURL(uri), 30_000); }
     return;
   }
-  const endpoint = new URL('projects/attachments/download', authConfig.url);
+  const folder = new Directory(Paths.cache, 'pms-preview-' + submissionKey());
+  folder.create();
+  try {
+    const source = new File(folder, asset.name);
+    source.create();
+    await source.write(content);
+    await openPickedFile({ uri: source.uri, name: asset.name }, asset, signal, onProgress, onReady);
+  } finally { if (folder.exists) folder.delete(); }
+}
+
+export async function openGeneratedFile(path: string, payload: object, asset: FilePresentation, grant: Grant, signal: AbortSignal,
+                                        onProgress: (percent: number | null) => void, onReady: () => void) {
+  if (!authConfig) throw new AuthError('unavailable');
+  const endpoint = new URL(path, authConfig.url);
   const connection = new AbortController();
   const stop = () => connection.abort();
   signal.addEventListener('abort', stop, { once: true });
@@ -43,7 +74,7 @@ export async function openAttachment(target: AttachmentTarget, asset: Attachment
     const response = await fetch(endpoint.href, {
       method: 'POST', credentials: 'omit', redirect: 'error', signal: connection.signal,
       headers: { Accept: asset.mimeType, 'Content-Type': 'application/json', Authorization: 'Bearer ' + grant.sessionToken },
-      body: JSON.stringify({ ...target, kind: asset.kind }),
+      body: JSON.stringify(payload),
     });
     if (response.url !== endpoint.href) throw new AuthError('bad-response');
     if (response.status === 401) throw new AuthError('expired');
@@ -88,7 +119,7 @@ export async function openAttachment(target: AttachmentTarget, asset: Attachment
   }
 }
 
-async function stageAndOpen(body: ReadableStream<Uint8Array> | null, asset: Attachment, bytes: number | null, signal: AbortSignal,
+async function stageAndOpen(body: ReadableStream<Uint8Array> | null, asset: FilePresentation, bytes: number | null, signal: AbortSignal,
                             tick: () => void, onProgress: (percent: number | null) => void, onReady: () => void) {
   if (!body) throw new AuthError('bad-response');
   if (!await Sharing.isAvailableAsync()) throw new AuthError('unavailable');

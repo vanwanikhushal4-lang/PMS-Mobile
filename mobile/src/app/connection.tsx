@@ -4,28 +4,31 @@ import { AccessibilityInfo, ActivityIndicator, Animated, Platform, Pressable, St
 import { connectionConfig } from '../scm/config';
 import { probeScm, type ProbeResult } from '../scm/connection';
 import { BrandedTopBar } from '../ui/Brand';
-import { Action, Icon, Screen, type } from '../ui/Primitives';
+import { Action, Icon, Screen, useTypography } from '../ui/Primitives';
 import { useArrival, useReducedMotion } from '../ui/motion';
-import { color } from '../ui/theme';
+import { createThemedStyles, usePalette } from '../ui/theme';
 
 type CurrentStatus = ProbeResult | { kind: 'idle' | 'checking' | 'invalid' | 'unconfigured' };
 
-function statusText(status: CurrentStatus): [string, string, string] {
+function statusText(status: CurrentStatus): [string, string, 'blue' | 'success' | 'error'] {
   switch (status.kind) {
-    case 'idle': return ['Ready to check', 'Request the public SCM login page to confirm this address.', color.blue];
-    case 'checking': return ['Checking server', 'Waiting for the SCM login page.', color.blue];
-    case 'reachable': return ['SCM is reachable', 'The server returned the expected login page. No account was signed in.', color.success];
-    case 'http': return ['Server returned an error', `The SCM address replied with HTTP ${status.status}.`, color.error];
-    case 'not-scm': return ['Unexpected page', 'The address replied, but the response did not match the SCM login page.', color.error];
-    case 'timeout': return ['Server timed out', 'Check the connection and try again.', color.error];
-    case 'unreachable': return ['Could not reach SCM', 'Check that the server is running and this device can access it.', color.error];
-    case 'unconfigured': return ['Server not configured', 'Set EXPO_PUBLIC_SCM_URL to your SCM address when building the app.', color.error];
-    case 'invalid': return ['Server address is invalid', 'Use an HTTPS SCM URL without credentials, query parameters, or fragments.', color.error];
-    case 'cancelled': return ['Check cancelled', 'You can start another check.', color.blue];
+    case 'idle': return ['Ready to check', 'Request the public SCM login page to confirm this address.', 'blue'];
+    case 'checking': return ['Checking server', 'Waiting for the SCM login page.', 'blue'];
+    case 'reachable': return ['SCM is reachable', 'The server returned the expected login page. No account was signed in.', 'success'];
+    case 'http': return ['Server returned an error', `The SCM address replied with HTTP ${status.status}.`, 'error'];
+    case 'not-scm': return ['Unexpected page', 'The address replied, but the response did not match the SCM login page.', 'error'];
+    case 'timeout': return ['Server timed out', 'Check the connection and try again.', 'error'];
+    case 'unreachable': return ['Could not reach SCM', 'Check that the server is running and this device can access it.', 'error'];
+    case 'unconfigured': return ['Server not configured', 'Set EXPO_PUBLIC_SCM_URL to your SCM address when building the app.', 'error'];
+    case 'invalid': return ['Server address is invalid', 'Use an HTTPS SCM URL without credentials, query parameters, or fragments.', 'error'];
+    case 'cancelled': return ['Check cancelled', 'You can start another check.', 'blue'];
   }
 }
 
 export default function ConnectionScreen() {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   const router = useRouter();
   const [status, setStatus] = useState<CurrentStatus>({ kind: connectionConfig.kind === 'configured' ? 'idle' : connectionConfig.kind });
   const reduced = useReducedMotion();
@@ -56,7 +59,8 @@ export default function ConnectionScreen() {
       request?.abort();
     };
   }, [check]));
-  const [label, detail, tint] = statusText(status);
+  const [label, detail, tone] = statusText(status);
+  const tint = color[tone];
   const busy = status.kind === 'checking';
 
   return <Screen>
@@ -92,7 +96,7 @@ export default function ConnectionScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   heading: { gap: 8, marginBottom: 24 },
   navigation: { marginBottom: 16 },
   back: { width: 48, height: 48, borderRadius: 8, borderWidth: 1, borderColor: color.edge, backgroundColor: color.panel, alignItems: 'center', justifyContent: 'center' },
@@ -106,4 +110,4 @@ const styles = StyleSheet.create({
   statusLabel: { fontSize: 16, fontWeight: '600', flexShrink: 1 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   buttons: { marginTop: 16 },
-});
+}));

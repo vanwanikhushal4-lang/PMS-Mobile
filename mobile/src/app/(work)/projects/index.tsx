@@ -7,19 +7,21 @@ import { useProtectedRead } from '../../../scm/protected-read';
 import { useSession } from '../../../scm/session';
 import { FormMessage, Phase, SearchField, TextAction } from '../../../ui/Access';
 import { WorkspaceHeading } from '../../../ui/Brand';
-import { Action, Screen, type } from '../../../ui/Primitives';
+import { Action, Screen, useTypography } from '../../../ui/Primitives';
 import { ProjectRow } from '../../../ui/Projects';
 import { WorkspaceTabs } from '../../../ui/Workspace';
 
 const folders = ['All projects', 'Saved'] as const;
 
 export default function ProjectsScreen() {
+  const type = useTypography();
   const { state } = useSession();
   const canCreate = state.kind === 'active' && state.session.identity.capabilities.includes('projects.create');
   const canBrowsePublishing = state.kind === 'active' && state.session.identity.capabilities.includes('projects.publish');
   const canReview = state.kind === 'active' && state.session.identity.capabilities.some((capability) =>
     capability === 'projects.requirement-review' || capability === 'projects.understanding-review');
   const canListOwnRequirements = state.kind === 'active' && state.session.identity.capabilities.includes('projects.requirements-submitted');
+  const canBrowseMeetings = state.kind === 'active' && state.session.identity.capabilities.includes('projects.kickoff-register');
   const [input, setInput] = useState('');
   const [term, setTerm] = useState('');
   const [saved, setSaved] = useState(false);
@@ -45,6 +47,7 @@ export default function ProjectsScreen() {
       {canBrowsePublishing ? <TextAction label="Publish Project" testID="open-publishing" onPress={() => router.push('/projects/publishing')} /> : null}
       {canReview || canListOwnRequirements ? <TextAction label={canReview ? 'Document review' : 'My requirements'}
         testID={canReview ? 'open-document-review' : 'open-my-requirements'} onPress={() => router.push('/projects/review')} /> : null}
+      {canBrowseMeetings ? <TextAction label="Scheduled kickoffs" testID="open-kickoff-register" onPress={() => router.push('/projects/meetings')} /> : null}
       <WorkspaceTabs labels={folders} index={saved ? 1 : 0} onSelect={(index) => {
         if (saved === (index === 1)) return;
         setSaved(index === 1);

@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Text, View } from 'react-native';
 import { AuthError } from '../scm/auth-api';
 import { authClient } from '../scm/auth-config';
 import type { DocumentReviewDecision, ProjectRecordDetail, ProjectRecordTarget } from '../scm/projects-contract';
 import { useSession } from '../scm/session';
 import { Field, FormMessage, Phase, TextAction } from './Access';
 import { Action } from './Primitives';
-import { color } from './theme';
+import { createThemedStyles } from './theme';
 
 export function ProjectReviewActions({ target, review, onRefresh }: {
   target: ProjectRecordTarget;
   review: NonNullable<ProjectRecordDetail['review']>;
   onRefresh: (feedback: { success: boolean; message: string }) => void;
 }) {
+  const styles = useStyles();
   const { state, expire } = useSession();
   const [decision, setDecision] = useState<DocumentReviewDecision['decision'] | null>(null);
   const [reason, setReason] = useState('');
@@ -36,7 +37,7 @@ export function ProjectReviewActions({ target, review, onRefresh }: {
     try {
       await authClient.reviewProjectRecord(grant, target, decision === 'approve'
         ? { decision, revision: review.revision }
-        : { decision, revision: review.revision, reason: reason.trim() }, request.signal);
+        : { decision, revision: review.revision, reason: reason.trim() }, request.signal, review.approvedStatus);
       if (!request.signal.aborted) onRefresh({ success: true, message: decision === 'approve' ? 'Document approved' : 'Document rejected' });
     } catch (failure) {
       if (request.signal.aborted) return;
@@ -71,10 +72,10 @@ export function ProjectReviewActions({ target, review, onRefresh }: {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   section: { gap: 12 },
   heading: { color: color.text, fontSize: 18, lineHeight: 24, fontWeight: '600' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16 },
   confirmation: { gap: 12, padding: 16, borderRadius: 8, borderWidth: 1, borderColor: color.edge, backgroundColor: color.panel },
   reason: { minHeight: 96, textAlignVertical: 'top' },
-});
+}));

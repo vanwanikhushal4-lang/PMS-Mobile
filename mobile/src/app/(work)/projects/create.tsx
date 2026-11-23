@@ -8,12 +8,13 @@ import { useSession } from '../../../scm/session';
 import type { TaskContext } from '../../../scm/tasks-contract';
 import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from '../../../ui/Access';
 import { WorkspaceHeading } from '../../../ui/Brand';
-import { Action, DetailRecord, Icon, Screen, type } from '../../../ui/Primitives';
-import { color } from '../../../ui/theme';
+import { Action, DetailRecord, Icon, Screen, useTypography } from '../../../ui/Primitives';
+import { createThemedStyles, usePalette } from '../../../ui/theme';
 
 const steps = ['Product', 'Function', 'Details', 'Review'];
 
 export default function CreateProjectScreen() {
+  const styles = useStyles();
   const { state } = useSession();
   if (state.kind !== 'active') return null;
   return <Screen keyboard workspace>
@@ -32,6 +33,9 @@ function close() {
 }
 
 function ProjectForm() {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   const { state, expire } = useSession();
   const [requestKey] = useState(submissionKey);
   const [step, setStep] = useState(0);
@@ -173,6 +177,9 @@ function ProjectForm() {
 }
 
 function Option({ title, subtitle, onPress }: { title: string; subtitle?: string; onPress: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.option, pressed && styles.pressed]}>
     <View style={styles.copy}>
       <Text style={styles.label}>{title}</Text>
@@ -182,7 +189,7 @@ function Option({ title, subtitle, onPress }: { title: string; subtitle?: string
   </Pressable>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   content: { gap: 20, marginTop: 16 },
   options: { borderWidth: 1, borderColor: color.edge, borderRadius: 8, overflow: 'hidden', backgroundColor: color.panel },
   option: { minHeight: 60, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12,
@@ -194,4 +201,4 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: color.edge, borderRadius: 8, backgroundColor: color.panel },
   active: { backgroundColor: color.raised, borderColor: color.blue },
   pressed: { opacity: 0.76 },
-});
+}));

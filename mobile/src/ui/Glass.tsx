@@ -1,6 +1,7 @@
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
+import { useAppAppearance, usePalette } from './theme';
 
 const GlassControls = createContext(false);
 export const NativeTabBar = createContext(false);
@@ -35,14 +36,16 @@ export function useGlassControls() {
 }
 
 export function GlassLayer({ radius, accent = false }: { radius: number; accent?: boolean }) {
+  const { mode } = useAppAppearance();
+  const color = usePalette();
   const enabled = useGlassControls();
   if (!enabled) return null;
   return <GlassView
     pointerEvents="none"
     accessibilityElementsHidden
     glassEffectStyle="regular"
-    colorScheme="dark"
-    tintColor={accent ? 'rgba(73, 139, 234, 0.47)' : undefined}
+    colorScheme={mode}
+    tintColor={accent ? color.glassTint : undefined}
     style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
   />;
 }

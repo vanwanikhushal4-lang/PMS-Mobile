@@ -1,3 +1,4 @@
+import { decodeContactAccess, type ContactAccess } from './account-contract.ts';
 import { decodeTaskContext, type TaskContext } from './tasks-contract.ts';
 
 export type Project = {
@@ -13,16 +14,18 @@ export type Project = {
 };
 export type ProjectPage = { items: Project[]; next: number | null };
 export type ProjectDraft = { name: string; function: string; responsibility: string; context: TaskContext; requestKey: string };
-export type Profile = { email: string; phone: string; location: string; site: string; department: string; subdepartment: string };
+export type Profile = { email: string; phone: string; location: string; site: string; department: string; subdepartment: string; contactAccess?: ContactAccess };
 export type ProjectRecord = { id: number; reference: string; date: string; status: string; format: string };
-export type ProjectRecordGroup = { items: ProjectRecord[]; hasMore: boolean };
+export type ProjectRecordGroup = { items: ProjectRecord[]; hasMore: boolean; next?: number | null };
 export type ProjectRecords = { projectId: number; requirements: ProjectRecordGroup; understanding: ProjectRecordGroup; kickoff: ProjectRecordGroup };
 export type ProjectRecordScope = 'requirement' | 'understanding' | 'kickoff';
 export type ProjectRecordTarget = { scope: ProjectRecordScope; id: number; recordId: number };
 export type DocumentReviewScope = Exclude<ProjectRecordScope, 'kickoff'>;
 export type DocumentQueueMode = 'pending' | 'approved' | 'rejected' | 'submitted';
 export type DocumentReviewDecision = { decision: 'approve'; revision: string } | { decision: 'reject'; revision: string; reason: string };
-export type ProjectRecordDetail = { item: ProjectRecord; fields: Record<string, string>; review: { revision: string; canReject: boolean } | null };
+export type DocumentDecision = { id: number; status: string; actor: string; at: string; reason: string };
+export type ProjectRecordDetail = { item: ProjectRecord; fields: Record<string, string>;
+  review: { revision: string; canReject: boolean; approvedStatus?: 'UD Approved By SI' } | null; canEdit?: boolean; reviewHistory?: DocumentDecision[] };
 export type DocumentReviewItem = ProjectRecord & { projectId: number; projectName: string; projectReference: string; decisionDate: string };
 export type DocumentReviewPage = { items: DocumentReviewItem[]; next: number | null };
 
@@ -36,6 +39,7 @@ export const projectRecordSections: Record<ProjectRecordScope, readonly {
 }[]> = {
   requirement: [
     { title: 'Requirements', rows: [['description', 'Description'], ['requirementNote', 'Requirement note']] },
+    { title: 'Review', rows: [['reviewedBy', 'Reviewed by'], ['reviewedAt', 'Reviewed at']] },
     { title: 'Submission', rows: [['purchaseOrder', 'Purchase order'], ['submittedBy', 'Submitted by'], ['designation', 'Designation'],
       ['productManager', 'Product manager'], ['function', 'Function'], ['suite', 'Product suite'], ['tool', 'Product tool']] },
   ],
@@ -44,7 +48,7 @@ export const projectRecordSections: Record<ProjectRecordScope, readonly {
       ['start', 'Start date'], ['end', 'End date']] },
     { title: 'Requirements', rows: [['functional', 'Functional requirements'], ['nonfunctional', 'Nonfunctional requirements'],
       ['technical', 'Technical requirements']] },
-    { title: 'Review', rows: [['rejectedBy', 'Rejected by'], ['rejectedDate', 'Rejection date'], ['rejectionReason', 'Rejection reason']] },
+    { title: 'Review', rows: [['reviewedBy', 'Reviewed by'], ['reviewedAt', 'Reviewed at'], ['rejectedBy', 'Rejected by'], ['rejectedDate', 'Rejection date'], ['rejectionReason', 'Rejection reason']] },
     { title: 'Document notes', rows: [['description', 'Description'], ['requirementNote', 'Requirement note'],
       ['understandingNote', 'Understanding note']] },
     { title: 'Submission', rows: [['purchaseOrder', 'Purchase order'], ['requirementReference', 'Requirement document'],
@@ -78,8 +82,10 @@ export function decodeProfile(value: unknown): Profile | null {
   const record = object(value);
   if (record?.kind !== 'profile') return null;
   const { email, phone, location, site, department, subdepartment } = record;
+  const contactAccess = decodeContactAccess(record.contactAccess);
+  if (record.contactAccess !== undefined && !contactAccess) return null;
   return label(email) && label(phone) && label(location) && label(site) && label(department) && label(subdepartment)
-    ? { email, phone, location, site, department, subdepartment } : null;
+    ? { email, phone, location, site, department, subdepartment, ...(contactAccess ? { contactAccess } : {}) } : null;
 }
 
 function project(value: unknown): Project | null {
@@ -149,7 +155,9 @@ function group(value: unknown): ProjectRecordGroup | null {
     if (!row || (previous && row.id >= previous.id)) return null;
     items.push(row);
   }
-  return { items, hasMore: body.hasMore };
+  const { next } = body;
+  if (next !== undefined && (body.hasMore ? !id(next) || next !== items.at(-1)?.id : next !== null)) return null;
+  return { items, hasMore: body.hasMore, ...(next === undefined ? {} : { next: next as number | null }) };
 }
 
 function record(value: unknown): ProjectRecord | null {
@@ -177,10 +185,52 @@ export function decodeProjectRecordDetail(value: unknown, target: ProjectRecordT
   if (body.review !== undefined) {
     const options = object(body.review);
     if (target.scope === 'kickoff' || typeof options?.revision !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(options.revision)
-      || options.canReject !== (target.scope === 'understanding')) return null;
-    review = { revision: options.revision, canReject: options.canReject };
+      || typeof options.canReject !== 'boolean' || (options.approvedStatus !== undefined && options.approvedStatus !== 'UD Approved By SI')
+      || options.canReject !== (target.scope === 'understanding' && options.approvedStatus !== 'UD Approved By SI')
+      || (options.approvedStatus && target.scope !== 'understanding')) return null;
+    review = { revision: options.revision, canReject: options.canReject,
+      ...(options.approvedStatus ? { approvedStatus: options.approvedStatus } : {}) };
   }
-  return { item, fields, review };
+  if (body.canEdit !== undefined && (target.scope === 'kickoff' || typeof body.canEdit !== 'boolean')) return null;
+  let reviewHistory: DocumentDecision[] | undefined;
+  if (body.reviewHistory !== undefined) {
+    if (target.scope === 'kickoff' || !Array.isArray(body.reviewHistory) || body.reviewHistory.length > 30) return null;
+    reviewHistory = [];
+    for (const event of body.reviewHistory) {
+      const { id: eventId, status, actor, at, reason } = object(event) ?? {};
+      if (!id(eventId) || (reviewHistory.length && eventId >= reviewHistory.at(-1)!.id)
+        || !label(status) || !status || !label(actor) || !actor || !label(at) || !at || !label(reason)) return null;
+      reviewHistory.push({ id: eventId, status, actor, at, reason });
+    }
+  }
+  return { item, fields, review, ...(typeof body.canEdit === 'boolean' ? { canEdit: body.canEdit } : {}), ...(reviewHistory ? { reviewHistory } : {}) };
+}
+
+export function decodeProjectRecordPage(value: unknown, projectId: number, scope: ProjectRecordScope, before: number) {
+  const payload = object(value);
+  if (payload?.kind !== 'project-record-page' || payload.projectId !== projectId || payload.scope !== scope) return null;
+  const page = group(payload);
+  return page && page.next !== undefined && page.items.every((row) => row.id < before) ? page : null;
+}
+
+export type KickoffRegisterRow = ProjectRecord & { projectId: number; projectName: string; purchaseOrder: string; understanding: string };
+
+export function decodeKickoffRegister(value: unknown, before?: number) {
+  const body = object(value);
+  if (body?.kind !== 'kickoff-register' || !Array.isArray(body.items) || body.items.length > 30) return null;
+  const items: KickoffRegisterRow[] = [];
+  let bound = before ?? 2_147_483_648;
+  for (const entry of body.items) {
+    const item = record(entry);
+    const { projectId, projectName, purchaseOrder, understanding } = object(entry) ?? {};
+    if (!item || item.status !== 'Meeting Scheduled' || item.id >= bound || !id(projectId) || !label(projectName)
+      || !label(purchaseOrder) || !label(understanding)) return null;
+    items.push({ ...item, projectId, projectName, purchaseOrder, understanding });
+    bound = item.id;
+  }
+  const next = body.next;
+  if (next !== null && (!id(next) || next !== bound || items.length !== 30)) return null;
+  return { items, next };
 }
 
 export function decodeDocumentReviewQueue(value: unknown, scope: DocumentReviewScope, before?: number,

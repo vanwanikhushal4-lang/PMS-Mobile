@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { AuthError, type Grant } from '../../../scm/auth-api';
 import { authClient } from '../../../scm/auth-config';
 import type { DocumentQueueMode, DocumentReviewScope } from '../../../scm/projects-contract';
@@ -8,9 +8,9 @@ import { useProtectedRead } from '../../../scm/protected-read';
 import { useSession } from '../../../scm/session';
 import { FormMessage, Phase, TextAction } from '../../../ui/Access';
 import { BrandedTopBar } from '../../../ui/Brand';
-import { Action, Icon, Screen, type } from '../../../ui/Primitives';
+import { Action, Icon, Screen, useTypography } from '../../../ui/Primitives';
 import { WorkspaceTabs } from '../../../ui/Workspace';
-import { color } from '../../../ui/theme';
+import { createThemedStyles, usePalette } from '../../../ui/theme';
 
 const queueTabs = ['Understanding', 'Requirements'] as const;
 const decisionTabs = ['Pending', 'Approved', 'Rejected'] as const;
@@ -22,6 +22,9 @@ const emptyMessages: Record<DocumentQueueMode, string> = {
 };
 
 export default function DocumentReviewScreen() {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   const { state } = useSession();
   const capabilities = state.kind === 'active' ? state.session.identity.capabilities : [];
   const canReviewUnderstanding = capabilities.includes('projects.understanding-review');
@@ -98,7 +101,7 @@ export default function DocumentReviewScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   content: { gap: 20, paddingTop: 12 },
   list: { gap: 8 },
   row: { alignItems: 'center', flexDirection: 'row', minHeight: 72, padding: 16, gap: 16,
@@ -109,4 +112,4 @@ const styles = StyleSheet.create({
   rejected: { color: color.error },
   pressed: { backgroundColor: color.raised },
   pagination: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingTop: 16 },
-});
+}));

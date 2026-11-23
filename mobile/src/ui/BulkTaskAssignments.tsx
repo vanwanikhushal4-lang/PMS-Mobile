@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { AuthError } from '../scm/auth-api';
 import { authClient } from '../scm/auth-config';
 import { useSession } from '../scm/session';
 import type { AssignedTask } from '../scm/tasks-contract';
 import { FormMessage, Phase, TextAction } from './Access';
-import { Action, type } from './Primitives';
+import { Action, useTypography } from './Primitives';
 import { TaskAssignmentForm, type PreparedAssignment } from './TaskAssignmentForm';
-import { color } from './theme';
+import { createThemedStyles } from './theme';
 
 export function BulkTaskAssignments({ items, cancel, onDone, onStale }: {
   items: readonly AssignedTask[]; cancel: () => void; onDone: (count: number) => void; onStale: () => void;
 }) {
+  const styles = useStyles();
+  const type = useTypography();
   const { state, expire } = useSession();
   const [changes, setChanges] = useState<PreparedAssignment[]>([]);
   const [open, setOpen] = useState<number | null>(null);
@@ -85,9 +87,9 @@ export function BulkTaskAssignments({ items, cancel, onDone, onStale }: {
   </Phase>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   panel: { gap: 8, padding: 16, borderRadius: 8, borderWidth: 1, borderColor: color.edge, backgroundColor: color.panel },
   heading: { color: color.text, fontSize: 17, fontWeight: '600' },
   staged: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   copy: { flex: 1 },
-});
+}));

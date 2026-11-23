@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, I18nManager, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { IncidentActivity, Workspace } from '../scm/workspace-contract';
 import { GlassLayer, useGlassControls } from './Glass';
-import { type } from './Primitives';
+import { useTypography } from './Primitives';
 import { useReducedMotion } from './motion';
-import { color } from './theme';
+import { createThemedStyles } from './theme';
 
 const numbers = new Intl.NumberFormat();
 const activityDate = new Intl.DateTimeFormat(undefined, {
@@ -12,8 +12,10 @@ const activityDate = new Intl.DateTimeFormat(undefined, {
 });
 
 export function WorkspaceTabs({ labels, index, onSelect }: { labels: readonly string[]; index: number; onSelect: (index: number) => void }) {
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const glass = useGlassControls();
+  const compact = labels.length >= 5;
   const [width, setWidth] = useState(0);
   const [position] = useState(() => new Animated.Value(index));
   const tabWidth = width / labels.length;
@@ -36,13 +38,18 @@ export function WorkspaceTabs({ labels, index, onSelect }: { labels: readonly st
     </Animated.View>
     {labels.map((label, tab) => <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: index === tab }}
       testID={`workspace-${label.toLowerCase()}`} onPress={() => onSelect(tab)}
-      style={({ pressed }) => [styles.tab, pressed && (glass ? styles.glassPressed : styles.pressed)]}>
-      <Text style={[styles.tabLabel, index === tab && styles.tabSelected]}>{label}</Text>
+      style={({ pressed }) => [styles.tab, compact && styles.compactTab, pressed && (glass ? styles.glassPressed : styles.pressed)]}>
+      <Text numberOfLines={compact ? 1 : undefined} adjustsFontSizeToFit={compact}
+        accessibilityLabel={label} style={[styles.tabLabel, compact && styles.compactTabLabel, index === tab && styles.tabSelected]}>
+        {label}
+      </Text>
     </Pressable>)}
   </View>;
 }
 
 export function IncidentOverview({ data }: { data: Workspace }) {
+  const styles = useStyles();
+  const type = useTypography();
   return <>
     <View style={styles.summary}>
       <Text style={type.body}>Total reported</Text>
@@ -63,6 +70,7 @@ export function IncidentOverview({ data }: { data: Workspace }) {
 }
 
 function StatusBar({ ratio, delay }: { ratio: number; delay: number }) {
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const [progress] = useState(() => new Animated.Value(reduced ? ratio : 0));
   useEffect(() => {
@@ -78,25 +86,28 @@ function StatusBar({ ratio, delay }: { ratio: number; delay: number }) {
   </View>;
 }
 
-export function IncidentActivityList({ items }: { items: IncidentActivity[] }) {
+export function IncidentActivityList({ items, onOpen }: { items: IncidentActivity[]; onOpen?: (reference: string) => void }) {
+  const styles = useStyles();
+  const type = useTypography();
   if (!items.length) return <Text style={type.body}>You don’t have any incident updates yet.</Text>;
   return <View style={styles.group}>
     <Text style={type.body}>Latest update for each incident</Text>
     <View style={styles.ledger}>
-      {items.map(({ incidentId, date, status, message }, index) => <View key={incidentId}
-        style={[styles.entry, index > 0 && styles.ruled]}>
+      {items.map(({ incidentId, date, status, message }, index) => <Pressable key={incidentId}
+        accessibilityRole={onOpen ? 'button' : undefined} disabled={!onOpen} onPress={() => onOpen?.(incidentId)}
+        testID={'incident-update-' + incidentId} style={[styles.entry, index > 0 && styles.ruled]}>
         <View style={styles.entryTop}>
           <Text style={styles.incidentId}>{incidentId}</Text>
           {status ? <Text style={styles.entryStatus}>{status}</Text> : null}
         </View>
         <Text style={type.caption}>{date ? activityDate.format(new Date(`${date}Z`)) : 'Date unavailable'}</Text>
         {message ? <Text style={type.body}>{message}</Text> : null}
-      </View>)}
+      </Pressable>)}
     </View>
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   tabs: {
     flexDirection: 'row', borderRadius: 8, overflow: 'hidden', marginBottom: 24,
     backgroundColor: color.panel, borderColor: color.edge, borderWidth: 1,
@@ -105,7 +116,9 @@ const styles = StyleSheet.create({
   tabFill: { position: 'absolute', top: 0, bottom: 0, start: 0, backgroundColor: color.raised, borderBottomColor: color.blue, borderBottomWidth: 2 },
   glassTabFill: { top: 4, bottom: 4, start: 4, borderRadius: 22, backgroundColor: 'transparent', borderBottomWidth: 0 },
   tab: { flex: 1, minHeight: 48, paddingHorizontal: 4, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  compactTab: { paddingHorizontal: 2 },
   tabLabel: { color: color.muted, fontSize: 15, fontWeight: '500', textAlign: 'center' },
+  compactTabLabel: { fontSize: 13 },
   tabSelected: { color: color.text, fontWeight: '700' },
   pressed: { backgroundColor: color.edge },
   glassPressed: { opacity: 0.75 },
@@ -125,4 +138,4 @@ const styles = StyleSheet.create({
   entryTop: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 16, rowGap: 4 },
   incidentId: { color: color.text, fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
   entryStatus: { color: color.blue, fontSize: 14, fontWeight: '500' },
-});
+}));

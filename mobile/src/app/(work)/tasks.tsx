@@ -1,37 +1,63 @@
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { AuthError, type Grant } from '../../scm/auth-api';
 import { authClient } from '../../scm/auth-config';
 import { useProtectedRead } from '../../scm/protected-read';
+import { canOpenSpecialist } from '../../scm/specialist-contract';
+import { taskActivityRead } from '../../scm/task-register';
 import { FormMessage, Phase, TextAction } from '../../ui/Access';
 import { WorkspaceHeading } from '../../ui/Brand';
 import { BulkTaskAssignments } from '../../ui/BulkTaskAssignments';
 import { useSession } from '../../scm/session';
-import { Action, DetailRecord, Screen, type } from '../../ui/Primitives';
+import { Action, DetailRecord, Screen, useTypography } from '../../ui/Primitives';
 import { TaskDatePanel } from '../../ui/TaskDatePanel';
 import { TaskDateQueues } from '../../ui/TaskDateQueues';
 import { TaskReassignment } from '../../ui/TaskAssignmentForm';
+import { TaskRegister } from '../../ui/TaskRegisters';
 import { StandaloneTaskForm } from '../../ui/StandaloneTaskForm';
+import { SpecialistWorkspace } from '../../ui/SpecialistWorkspace';
 import { TaskWorkLog } from '../../ui/TaskWorkLog';
 import { WorkspaceTabs } from '../../ui/Workspace';
-import { color } from '../../ui/theme';
+import { createThemedStyles } from '../../ui/theme';
 
 const queues = ['To me', 'By me', 'Completed', 'Dates', 'Team'] as const;
 
 export default function AssignedTasksScreen() {
+  const styles = useStyles();
   const { state } = useSession();
   const [view, setView] = useState<{ queue: number; task: number | null }>({ queue: 0, task: null });
   const [creating, setCreating] = useState(false);
+  const [activity, setActivity] = useState(false);
+  const [specialist, setSpecialist] = useState(false);
   const { queue, task } = view;
-  const canCreate = state.kind === 'active' && state.session.identity.capabilities.includes('tasks.create-standalone');
+  const capabilities = state.kind === 'active' ? state.session.identity.capabilities : [];
+  const canCreate = capabilities.includes('tasks.create-standalone');
+  const canReadActivity = capabilities.includes(taskActivityRead);
+  const canReadGeneral = capabilities.includes('tasks.assigned-by-me');
+  const canReadSpecialist = canOpenSpecialist(capabilities);
+
+  if (canReadSpecialist && (specialist || (!canReadGeneral && !canReadActivity))) return <Screen workspace keyboard>
+    <WorkspaceHeading title="Specialist work" context={state.kind === 'active' ? state.session.identity.companyName : undefined} />
+    <View style={styles.content}><SpecialistWorkspace capabilities={capabilities} close={canReadGeneral || canReadActivity ? () => setSpecialist(false) : undefined} /></View>
+  </Screen>;
+  if (!canReadGeneral && canReadActivity) return <Screen workspace>
+    <WorkspaceHeading title="My work" context={state.kind === 'active' ? state.session.identity.companyName : undefined} />
+    <View style={styles.content}>
+      {canReadSpecialist ? <TextAction label="Specialist work" material="glass" onPress={() => setSpecialist(true)} /> : null}
+      <TaskRegister />
+    </View>
+  </Screen>;
+  if (!canReadGeneral) return null;
 
   return <Screen workspace keyboard>
     <WorkspaceHeading title={creating ? 'Create task' : 'My work'} context={state.kind === 'active' ? state.session.identity.companyName : undefined} />
     {creating ? <View style={styles.content}><StandaloneTaskForm cancel={() => setCreating(false)} onDone={(id) => {
       setView({ queue: 1, task: id });
       setCreating(false);
-    }} /></View> : <View style={styles.content}>
+    }} /></View> : activity && canReadActivity ? <View style={styles.content}><TaskRegister close={() => setActivity(false)} /></View> : <View style={styles.content}>
       {canCreate ? <Action label="Create task" secondary testID="open-standalone-task" onPress={() => setCreating(true)} /> : null}
+      {canReadActivity ? <TextAction label="Task activity" testID="open-task-activity" onPress={() => setActivity(true)} /> : null}
+      {canReadSpecialist ? <TextAction label="Specialist work" material="glass" testID="open-specialist" onPress={() => setSpecialist(true)} /> : null}
       <WorkspaceTabs labels={queues} index={queue} onSelect={(index) => {
         if (queue !== index) setView({ queue: index, task: null });
       }} />
@@ -45,6 +71,8 @@ export default function AssignedTasksScreen() {
 function TaskQueue({ queue, initialTask, onComplete, onRequest }: {
   queue: number; initialTask: number | null; onComplete: (id: number) => void; onRequest: (id: number) => void;
 }) {
+  const styles = useStyles();
+  const type = useTypography();
   const incoming = queue === 0;
   const completed = queue === 2;
   const team = queue === 4;
@@ -129,7 +157,7 @@ function TaskQueue({ queue, initialTask, onComplete, onRequest }: {
   </>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   content: { gap: 20, marginTop: 12 },
   queue: { gap: 8 },
   task: { borderRadius: 8, borderWidth: 1, borderColor: color.edge, backgroundColor: color.panel, overflow: 'hidden' },
@@ -140,4 +168,4 @@ const styles = StyleSheet.create({
   details: { paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   success: { color: color.success, fontSize: 16, fontWeight: '600' },
-});
+}));

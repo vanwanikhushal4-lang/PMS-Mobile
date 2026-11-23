@@ -1,18 +1,20 @@
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, Text, View } from 'react-native';
 import { AuthError, type Grant } from '../../../../scm/auth-api';
 import { authClient } from '../../../../scm/auth-config';
 import { useProtectedRead } from '../../../../scm/protected-read';
 import type { PublishCustomer, PublishPath } from '../../../../scm/publishing-contract';
 import { FormMessage, Phase, SearchField, TextAction } from '../../../../ui/Access';
 import { WorkspaceHeading } from '../../../../ui/Brand';
-import { Action, Icon, Screen, type } from '../../../../ui/Primitives';
-import { color } from '../../../../ui/theme';
+import { Action, Icon, Screen, useTypography } from '../../../../ui/Primitives';
+import { createThemedStyles, usePalette } from '../../../../ui/theme';
 
 const levels = ['Function', 'Product suite', 'Tool', 'Customer', 'Purchase orders'];
 
 export default function PublishingScreen() {
+  const styles = useStyles();
+  const type = useTypography();
   const [path, setPath] = useState<string[]>([]);
   const [shift, setShift] = useState(16);
   const chosen = path.length === 4 ? { phase: path[0], suite: path[1], tool: path[2], customer: path[3] } : null;
@@ -47,6 +49,8 @@ export default function PublishingScreen() {
 }
 
 function Branches({ phase, suite, tool, level, select }: PublishPath & { level: number; select: (value: string) => void }) {
+  const styles = useStyles();
+  const type = useTypography();
   const [input, setInput] = useState('');
   const [term, setTerm] = useState('');
   const [pages, setPages] = useState<string[]>([]);
@@ -83,6 +87,8 @@ function Branches({ phase, suite, tool, level, select }: PublishPath & { level: 
 }
 
 function Orders({ path }: { path: PublishCustomer }) {
+  const styles = useStyles();
+  const type = useTypography();
   const [pages, setPages] = useState<number[]>([]);
   const before = pages.at(-1);
   const { phase, suite, tool, customer } = path;
@@ -108,6 +114,9 @@ function Orders({ path }: { path: PublishCustomer }) {
 }
 
 function PublishRow({ title, subtitle, onPress }: { title: string; subtitle?: string; onPress: () => void }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
     <View style={styles.copy}>
       <Text style={styles.title}>{title}</Text>
@@ -126,13 +135,14 @@ function ReadError({ code, reload }: { code?: AuthError['code']; reload: () => v
 }
 
 function PageControls({ previous, next }: { previous?: () => void; next?: () => void }) {
+  const styles = useStyles();
   return previous || next ? <View style={styles.breadcrumbs}>
     {previous ? <Action label="Previous page" secondary icon="back" onPress={previous} /> : null}
     {next ? <Action label="Next page" secondary onPress={next} /> : null}
   </View> : null;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   content: { gap: 16, marginTop: 12 },
   heading: { color: color.text, fontSize: 20, fontWeight: '600' },
   breadcrumbs: { gap: 8, flexDirection: 'row', flexWrap: 'wrap' },
@@ -144,4 +154,4 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 4 },
   title: { color: color.text, fontSize: 16, fontWeight: '600' },
   pressed: { opacity: 0.78 },
-});
+}));

@@ -4,7 +4,7 @@ const dayMs = 86_400_000;
 const dateLabel = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const fullDateLabel = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-function taskDay(value: string) {
+export function taskDay(value: string) {
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value.trim());
   const legacy = /^(\d{1,2})([./-])(\d{1,2})\2(\d{4})$/.exec(value.trim());
   if (!iso && !legacy) return null;

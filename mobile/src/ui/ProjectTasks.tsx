@@ -7,18 +7,19 @@ import { scheduleLabel, taskSchedule } from '../scm/project-schedule';
 import { useSession } from '../scm/session';
 import type { AssignedTask } from '../scm/tasks-contract';
 import { FormMessage, Phase, SearchField, TextAction } from './Access';
-import { Action, DetailRecord, type } from './Primitives';
+import { Action, DetailRecord, useTypography } from './Primitives';
 import { TaskDatePanel } from './TaskDatePanel';
 import { TaskAssignmentForm, TaskReassignment } from './TaskAssignmentForm';
+import { BulkDaywiseForm } from './TaskRegisters';
 import { TaskWorkLog } from './TaskWorkLog';
 import { useReducedMotion } from './motion';
-import { color } from './theme';
+import { createThemedStyles, usePalette } from './theme';
 
 const lanes = [
-  { name: 'To do', tint: '#A6BDDB', statuses: ['new', 'pending', 'open', 'to do', 'not started', 'backlog'] },
-  { name: 'In progress', tint: '#85B9FF', statuses: ['in progress', 'working', 'started', 'in development'] },
-  { name: 'Done', tint: '#85DCB2', statuses: ['done', 'complete', 'completed', 'closed', 'resolved'] },
-  { name: 'Other', tint: '#DCC286', statuses: [] },
+  { name: 'To do', tone: 'todo', statuses: ['new', 'pending', 'open', 'to do', 'not started', 'backlog'] },
+  { name: 'In progress', tone: 'blue', statuses: ['in progress', 'working', 'started', 'in development'] },
+  { name: 'Done', tone: 'success', statuses: ['done', 'complete', 'completed', 'closed', 'resolved'] },
+  { name: 'Other', tone: 'other', statuses: [] },
 ] as const;
 
 export type TaskView = 'list' | 'board' | 'timeline';
@@ -34,10 +35,13 @@ function taskName(task: AssignedTask) {
 }
 
 export function ProjectTasks({ id, view, shift }: { id: number; view: TaskView | null; shift: number }) {
+  const styles = useStyles();
+  const type = useTypography();
   const { state } = useSession();
   const reduced = useReducedMotion();
   const canCreate = state.kind === 'active' && state.session.identity.capabilities.includes('tasks.create');
-  const [creating, setCreating] = useState(false);
+  const canBatch = state.kind === 'active' && state.session.identity.capabilities.includes('tasks.create-batch');
+  const [creating, setCreating] = useState<'single' | 'batch' | null>(null);
   const [input, setInput] = useState('');
   const [term, setTerm] = useState('');
   const [cursors, setCursors] = useState<number[]>([]);
@@ -62,14 +66,21 @@ export function ProjectTasks({ id, view, shift }: { id: number; view: TaskView |
     setCursors([]);
     setSelected(null);
   }
+  function created(message: string) {
+    setCreating(null);
+    setInput(''); setTerm(''); setCursors([]);
+    setConfirmation(message);
+    reload();
+  }
 
   if (!view) return null;
 
   return <View style={styles.pane}>
     {canCreate ? <TextAction label="Create task" testID="open-create-task" onPress={() => {
       setConfirmation('');
-      setCreating(true);
+      setCreating('single');
     }} /> : null}
+    {canBatch ? <TextAction label="Create task batch" testID="open-daywise-batch" onPress={() => { setConfirmation(''); setCreating('batch'); }} /> : null}
     <SearchField label="Search project tasks" placeholder="Task, assignee or status" value={input}
       onChange={setInput} onSubmit={() => search(input)} testID="project-task-search"
       onClear={input || term ? () => { setInput(''); search(''); } : undefined} />
@@ -96,21 +107,19 @@ export function ProjectTasks({ id, view, shift }: { id: number; view: TaskView |
     </Phase> : null}
     {selectedTask ? <TaskDetails task={selectedTask} close={() => setSelected(null)}
       onChanged={(message) => { setSelected(null); setConfirmation(message); reload(); }} /> : null}
-    {creating ? <Modal visible transparent animationType={reduced ? 'none' : 'slide'} onRequestClose={() => setCreating(false)}>
+    {(creating === 'single' && canCreate) || (creating === 'batch' && canBatch)
+      ? <Modal visible transparent animationType={reduced ? 'none' : 'slide'} onRequestClose={() => {
+        if (Keyboard.isVisible()) Keyboard.dismiss();
+        else setCreating(null);
+      }}>
       <KeyboardAvoidingView style={styles.modal} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View accessibilityViewIsModal style={styles.sheet}>
           <View style={styles.sheetHeader}>
-            <Text accessibilityRole="header" style={styles.taskTitle}>Create project task</Text>
+            <Text accessibilityRole="header" style={styles.taskTitle}>{creating === 'batch' ? 'Create task batch' : 'Create project task'}</Text>
           </View>
-          <ScrollView style={styles.sheetScroll} keyboardShouldPersistTaps="handled">
-            <TaskAssignmentForm target={{ kind: 'project', id }} cancel={() => setCreating(false)} onDone={(taskId) => {
-              setCreating(false);
-              setInput('');
-              setTerm('');
-              setCursors([]);
-              setConfirmation('Task T-' + taskId + ' created');
-              reload();
-            }} />
+          <ScrollView style={styles.sheetScroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            {creating === 'batch' ? <BulkDaywiseForm id={id} close={() => setCreating(null)} done={(count) => created(`${count} tasks created`)} />
+              : <TaskAssignmentForm target={{ kind: 'project', id }} cancel={() => setCreating(null)} onDone={(taskId) => created(`Task T-${taskId} created`)} />}
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -119,11 +128,14 @@ export function ProjectTasks({ id, view, shift }: { id: number; view: TaskView |
 }
 
 function TaskButton({ task, open, board = false }: { task: AssignedTask; open: (task: AssignedTask) => void; board?: boolean }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   return <Pressable accessibilityRole="button" testID={'project-task-' + task.id} onPress={() => open(task)}
     style={({ pressed }) => [board ? styles.card : styles.listRow, pressed && styles.pressed]}>
     <View style={styles.taskHeading}>
       <Text style={styles.taskId}>T-{task.id}</Text>
-      <Text style={[styles.status, { color: lanes[laneIndex(task.status)].tint }]}>{task.status || 'No status'}</Text>
+      <Text style={[styles.status, { color: color[lanes[laneIndex(task.status)].tone] }]}>{task.status || 'No status'}</Text>
     </View>
     <Text style={styles.taskTitle}>{taskName(task)}</Text>
     {task.developer || task.due ? <Text style={type.caption}>{[task.developer, task.due ? 'Due ' + task.due : ''].filter(Boolean).join(' · ')}</Text> : null}
@@ -131,6 +143,8 @@ function TaskButton({ task, open, board = false }: { task: AssignedTask; open: (
 }
 
 function Board({ tasks, open }: { tasks: AssignedTask[]; open: (task: AssignedTask) => void }) {
+  const color = usePalette();
+  const styles = useStyles();
   const groups = lanes.map((): AssignedTask[] => []);
   for (const task of tasks) groups[laneIndex(task.status)].push(task);
   return <ScrollView horizontal directionalLockEnabled keyboardShouldPersistTaps="handled"
@@ -138,10 +152,10 @@ function Board({ tasks, open }: { tasks: AssignedTask[]; open: (task: AssignedTa
     {lanes.map((lane, index) => {
       const items = groups[index];
       if (lane.name === 'Other' && !items.length) return null;
-      return <View key={lane.name} style={[styles.lane, { borderTopColor: lane.tint }]}>
+      return <View key={lane.name} style={[styles.lane, { borderTopColor: color[lane.tone] }]}>
         <View style={styles.laneHeader}>
           <Text accessibilityRole="header" style={styles.taskTitle}>{lane.name}</Text>
-          <Text style={[styles.count, { color: lane.tint }]}>{items.length}</Text>
+          <Text style={[styles.count, { color: color[lane.tone] }]}>{items.length}</Text>
         </View>
         {items.length ? items.map((task) => <TaskButton key={task.id} task={task} open={open} board />)
           : <Text style={styles.laneEmpty}>No tasks</Text>}
@@ -151,6 +165,9 @@ function Board({ tasks, open }: { tasks: AssignedTask[]; open: (task: AssignedTa
 }
 
 function Timeline({ tasks, open }: { tasks: AssignedTask[]; open: (task: AssignedTask) => void }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   const reduced = useReducedMotion();
   const [progress] = useState(() => new Animated.Value(reduced ? 1 : 0));
   useEffect(() => {
@@ -182,7 +199,7 @@ function Timeline({ tasks, open }: { tasks: AssignedTask[]; open: (task: Assigne
           <Text style={type.caption}>{subtitle}</Text>
           <View style={styles.track} aria-hidden>
             <Animated.View style={[styles.bar, {
-              start: `${offset}%`, width: `${width}%`, backgroundColor: lanes[laneIndex(task.status)].tint,
+              start: `${offset}%`, width: `${width}%`, backgroundColor: color[lanes[laneIndex(task.status)].tone],
               transformOrigin: I18nManager.isRTL ? 'right center' : 'left center',
               transform: [{ scaleX: reduced ? 1 : progress.interpolate({
                 inputRange: [Math.min(index, 7) * 0.06, 1], outputRange: [0, 1], extrapolate: 'clamp',
@@ -200,8 +217,13 @@ function Timeline({ tasks, open }: { tasks: AssignedTask[]; open: (task: Assigne
 }
 
 function TaskDetails({ task, close, onChanged }: { task: AssignedTask; close: () => void; onChanged: (message: string) => void }) {
+  const styles = useStyles();
+  const type = useTypography();
   const reduced = useReducedMotion();
-  return <Modal transparent visible animationType={reduced ? 'none' : 'slide'} onRequestClose={close}>
+  return <Modal transparent visible animationType={reduced ? 'none' : 'slide'} onRequestClose={() => {
+    if (Keyboard.isVisible()) Keyboard.dismiss();
+    else close();
+  }}>
     <KeyboardAvoidingView style={styles.modal} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Pressable aria-hidden onPress={close} style={StyleSheet.absoluteFill} />
       <View accessibilityViewIsModal style={styles.sheet}>
@@ -233,7 +255,7 @@ function TaskDetails({ task, close, onChanged }: { task: AssignedTask; close: ()
   </Modal>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   pane: { gap: 16 },
   empty: { minHeight: 96, padding: 16, justifyContent: 'center', borderWidth: 1, borderColor: color.edge, borderRadius: 12 },
   register: { borderWidth: 1, borderColor: color.edge, borderRadius: 12, backgroundColor: color.panel, overflow: 'hidden' },
@@ -242,14 +264,14 @@ const styles = StyleSheet.create({
   taskId: { color: color.subtle, fontFamily: 'monospace', fontSize: 12 },
   status: { fontSize: 12, lineHeight: 18, fontWeight: '600' },
   taskTitle: { color: color.text, fontSize: 16, lineHeight: 22, fontWeight: '700' },
-  pressed: { backgroundColor: '#263349' },
+  pressed: { backgroundColor: color.accentPressed },
   paging: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   board: { gap: 12, paddingEnd: 3, paddingBottom: 12, alignItems: 'flex-start' },
-  lane: { width: 238, padding: 10, gap: 8, backgroundColor: '#1B2534', borderRadius: 12, borderTopWidth: 3 },
+  lane: { width: 238, padding: 10, gap: 8, backgroundColor: color.boardLane, borderRadius: 12, borderTopWidth: 3 },
   laneHeader: { minHeight: 36, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4, gap: 6 },
   count: { fontWeight: '700', fontVariant: ['tabular-nums'] },
   laneEmpty: { color: color.subtle, padding: 12 },
-  card: { padding: 12, gap: 6, minHeight: 78, borderRadius: 8, borderWidth: 1, borderColor: '#3A4658', backgroundColor: '#222D3D' },
+  card: { padding: 12, gap: 6, minHeight: 78, borderRadius: 8, borderWidth: 1, borderColor: color.boardEdge, backgroundColor: color.boardCard },
   success: { color: color.success, fontSize: 16, fontWeight: '600' },
   chart: { paddingHorizontal: 14, backgroundColor: color.panel, borderWidth: 1, borderColor: color.edge, borderRadius: 12 },
   range: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingVertical: 12, columnGap: 12 },
@@ -262,4 +284,4 @@ const styles = StyleSheet.create({
   sheetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 16, paddingBottom: 14 },
   sheetTitle: { flex: 1, gap: 4 },
   sheetScroll: { flexGrow: 0 },
-});
+}));

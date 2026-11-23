@@ -6,13 +6,17 @@ import { authClient, authConfig, frontendPreview } from './auth-config';
 import type { AuthStep } from './auth-contract';
 
 type Active = { grant: Grant; session: Extract<AuthStep, { kind: 'authenticated' }> };
-type State = { kind: 'starting' | 'signed-out' } | ({ kind: 'active' } & Active);
-const Session = createContext<{ state: State; accept: (active: Active) => void; expire: (sessionToken: string) => void; signOut: () => Promise<void> } | null>(null);
+type State = { kind: 'starting' | 'restore-unavailable' | 'signed-out' } | ({ kind: 'active' } & Active);
+const Session = createContext<{
+  state: State; accept: (active: Active) => void; expire: (sessionToken: string) => void;
+  signOut: () => Promise<void>; retryRestore: () => void; discardRestore: () => void;
+} | null>(null);
 const key = 'scm.mobile.session.v1';
 const vault = Platform.OS !== 'web' && authConfig?.fixture === false;
 
 export function SessionProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<State>({ kind: 'starting' });
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const active = useRef<Active | null>(null);
   const storageQueue = useRef(Promise.resolve());
   const save = useCallback((value: Grant | null) => {
@@ -39,28 +43,38 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const expire = useCallback((sessionToken: string) => {
     if (active.current?.grant.sessionToken === sessionToken) clear();
   }, [clear]);
+  const retryRestore = useCallback(() => {
+    setState({ kind: 'starting' });
+    setRestoreAttempt((current) => current + 1);
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     const bootstrap = async () => {
       try {
         if (frontendPreview && authClient) {
           const result = await authClient.signIn({ companyCode: 'PREVIEW', username: 'preview', password: 'preview' }, controller.signal);
-          if (!controller.signal.aborted && result.kind === 'authenticated') accept(result);
+          if (!controller.signal.aborted) {
+            if (result.kind === 'authenticated') accept(result);
+            else clear();
+          }
           return;
         }
-        if (!vault || !authConfig || !authClient) return;
+        if (!vault || !authConfig || !authClient) { clear(); return; }
         const stored = await SecureStore.getItemAsync(key);
         if (controller.signal.aborted) return;
         const grant = stored ? restoreGrant(stored, authConfig.url.href) : null;
-        if (!grant) return;
+        if (!grant) { clear(); return; }
         const session = await authClient.session(grant, controller.signal);
         if (!controller.signal.aborted) accept({ grant, session });
-      } catch { /* A stored session is never trusted without server validation. */ }
-      finally { if (!controller.signal.aborted && !active.current) clear(); }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (vault && !(error instanceof AuthError && error.code === 'expired')) setState({ kind: 'restore-unavailable' });
+        else clear();
+      }
     };
     void bootstrap();
     return () => controller.abort();
-  }, [accept, clear]);
+  }, [accept, clear, restoreAttempt]);
   useEffect(() => {
     if (state.kind !== 'active') return;
     const left = Math.max(0, state.session.expiresAt - Date.now());
@@ -78,7 +92,10 @@ export function SessionProvider({ children }: PropsWithChildren) {
       const request = new AbortController();
       refresh = request;
       void authClient.session(current.grant, request.signal).then((session) => {
-        if (!request.signal.aborted && active.current === current) accept({ grant: current.grant, session });
+        if (request.signal.aborted || active.current !== current) return;
+        if (session.identity.companyCode !== current.session.identity.companyCode
+            || session.identity.username !== current.session.identity.username) clear();
+        else accept({ grant: current.grant, session });
       }).catch((error: unknown) => {
         if (!request.signal.aborted && active.current === current && error instanceof AuthError && error.code === 'expired') clear();
       });
@@ -92,7 +109,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
     catch (error) { if (!(error instanceof AuthError && error.code === 'expired')) throw error; }
     if (active.current?.grant.sessionToken === grant.sessionToken) clear();
   }, [clear]);
-  return <Session.Provider value={{ state, accept, expire, signOut }}>{children}</Session.Provider>;
+  return <Session.Provider value={{ state, accept, expire, signOut, retryRestore, discardRestore: clear }}>{children}</Session.Provider>;
 }
 
 export function useSession() {

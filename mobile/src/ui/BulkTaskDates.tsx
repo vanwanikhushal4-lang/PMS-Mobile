@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, Text, View } from 'react-native';
 import { AuthError, type Grant } from '../scm/auth-api';
 import { authClient } from '../scm/auth-config';
 import { useProtectedRead } from '../scm/protected-read';
 import { useSession } from '../scm/session';
 import type { AssignedTask, DateProposal, TaskDates } from '../scm/tasks-contract';
 import { AccessRail, FormMessage, Phase, TextAction } from './Access';
-import { Action, Icon, type } from './Primitives';
+import { Action, Icon, useTypography } from './Primitives';
 import { DateComparison, DateProposalFields, describeDateError } from './TaskDatePanel';
-import { color } from './theme';
+import { createThemedStyles, usePalette } from './theme';
 
 const steps = ['Select tasks', 'Review'];
 const limit = 20;
@@ -17,6 +17,9 @@ type Selection = { task: AssignedTask; proposal: DateProposal };
 export function BulkTaskDates({ approve, items, cancel, onSaved, onStale }: {
   approve: boolean; items: readonly AssignedTask[]; cancel: () => void; onSaved: (count: number) => void; onStale: () => void;
 }) {
+  const color = usePalette();
+  const styles = useStyles();
+  const type = useTypography();
   const { state, expire } = useSession();
   const [selected, setSelected] = useState<Selection[]>([]);
   const [editing, setEditing] = useState<AssignedTask | null>(null);
@@ -138,6 +141,8 @@ export function BulkTaskDates({ approve, items, cancel, onSaved, onStale }: {
 }
 
 function TaskLabel({ task }: { task: AssignedTask }) {
+  const styles = useStyles();
+  const type = useTypography();
   return <>
     <Text style={type.eyebrow}>T-{task.id}</Text>
     <Text accessibilityRole="header" style={styles.title}>{task.module || 'Task ' + task.id}</Text>
@@ -148,6 +153,7 @@ function TaskLabel({ task }: { task: AssignedTask }) {
 function ProposalEditor({ task, previous, cancel, onSave }: {
   task: AssignedTask; previous?: DateProposal; cancel: () => void; onSave: (item: Selection) => void;
 }) {
+  const type = useTypography();
   const [error, setError] = useState('');
   const read = useCallback((grant: Grant, signal: AbortSignal) => authClient
     ? authClient.taskDates(grant, task.id, signal) : Promise.reject(new AuthError('unavailable')), [task.id]);
@@ -190,7 +196,7 @@ function ProposalInputs({ task, dates, previous, setError, onSave }: {
   </>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((color) => ({
   card: { padding: 12, gap: 8, backgroundColor: color.panel, borderColor: color.edge, borderWidth: 1, borderRadius: 8 },
   title: { color: color.text, fontSize: 17, fontWeight: '600' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -199,4 +205,4 @@ const styles = StyleSheet.create({
   check: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
   box: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 4, borderWidth: 1, borderColor: color.edge },
   pressed: { opacity: 0.75 },
-});
+}));
