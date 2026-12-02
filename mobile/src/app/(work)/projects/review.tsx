@@ -1,8 +1,9 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { AuthError, type Grant } from '../../../scm/auth-api';
 import { authClient } from '../../../scm/auth-config';
+import { isManagingDirector } from '../../../scm/md-home';
 import type { DocumentQueueMode, DocumentReviewScope } from '../../../scm/projects-contract';
 import { useProtectedRead } from '../../../scm/protected-read';
 import { useSession } from '../../../scm/session';
@@ -26,6 +27,8 @@ export default function DocumentReviewScreen() {
   const styles = useStyles();
   const type = useTypography();
   const { state } = useSession();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromMdHome = from === 'md-home' && state.kind === 'active' && isManagingDirector(state.session.identity.role);
   const capabilities = state.kind === 'active' ? state.session.identity.capabilities : [];
   const canReviewUnderstanding = capabilities.includes('projects.understanding-review');
   const canReviewRequirement = capabilities.includes('projects.requirement-review');
@@ -48,7 +51,11 @@ export default function DocumentReviewScreen() {
   const nextPage = ready?.next;
 
   return <Screen workspace>
-    <BrandedTopBar><TextAction label="Projects" onPress={() => router.canGoBack() ? router.back() : router.replace('/projects')} /></BrandedTopBar>
+    <BrandedTopBar><TextAction label={fromMdHome ? 'MD Home' : 'Projects'} onPress={() => {
+      if (fromMdHome) router.replace('/md-home');
+      else if (router.canGoBack()) router.back();
+      else router.replace('/projects');
+    }} /></BrandedTopBar>
     <View style={styles.content}>
       <Text accessibilityRole="header" style={type.title}>{submitted ? 'My requirements' : 'Document review'}</Text>
       {canReviewRequirement && canReviewUnderstanding ? <WorkspaceTabs labels={queueTabs} index={index} onSelect={(next) => {

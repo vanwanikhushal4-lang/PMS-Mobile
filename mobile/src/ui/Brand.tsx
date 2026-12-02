@@ -1,14 +1,17 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState, type PropsWithChildren } from 'react';
-import { Animated, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import { GlassLayer, useGlassControls } from './Glass';
 import { useArrival, useReducedMotion } from './motion';
 import { createThemedStyles } from './theme';
 
 const mark = require('../../assets/velox-mark.png');
+const markSize = 38;
+const frameRadius = 14;
 
 export function VeloxMark({ prominent = false }: { prominent?: boolean }) {
   const styles = useStyles();
+  const glass = useGlassControls();
   const reduced = useReducedMotion();
   const [phase] = useState(() => new Animated.Value(reduced ? 1 : 0));
 
@@ -38,7 +41,8 @@ export function VeloxMark({ prominent = false }: { prominent?: boolean }) {
   });
   const scale = reduced ? 1 : phase.interpolate({ inputRange: [0, 1], outputRange: [0.78, 1] });
 
-  return <View aria-hidden style={[styles.plate, prominent && styles.largePlate]}>
+  return <View aria-hidden style={[styles.plate, prominent && styles.largePlate, glass && styles.glassPlate]}>
+    {glass ? <GlassLayer radius={prominent ? 16 : frameRadius} /> : null}
     <Animated.Image source={mark} resizeMode="contain" fadeDuration={0}
       style={[styles.mark, prominent && styles.largeMark, { opacity, transform: [{ rotate }, { scale }] }]} />
   </View>;
@@ -56,12 +60,13 @@ export function BrandedTopBar({ children }: PropsWithChildren) {
   </View>;
 }
 
-export function WorkspaceHeading({ title, context }: { title: string; context?: string }) {
+export function WorkspaceHeading({ title }: { title: string }) {
   const styles = useStyles();
+  const glass = useGlassControls();
   const entrance = useArrival(0, 9);
   return <Animated.View style={[styles.heading, entrance]}>
-    <View style={styles.headingCopy}>
-      {context ? <Text style={styles.context}>{context}</Text> : null}
+    <View style={[styles.titleFrame, glass && styles.glassFrame]}>
+      {glass ? <GlassLayer radius={frameRadius} /> : null}
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
     </View>
     <VeloxMark />
@@ -69,15 +74,17 @@ export function WorkspaceHeading({ title, context }: { title: string; context?: 
 }
 
 const useStyles = createThemedStyles((color) => ({
-  plate: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F5F7FA' },
-  largePlate: { width: 44, height: 44, borderRadius: 12 },
+  plate: { width: markSize, height: markSize, borderRadius: frameRadius, alignItems: 'center', justifyContent: 'center', backgroundColor: color.panel },
+  largePlate: { width: 44, height: 44, borderRadius: 16 },
+  glassPlate: { backgroundColor: 'transparent' },
   mark: { width: 20, height: 20 },
   largeMark: { width: 29, height: 29 },
   bar: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   navigation: { flexShrink: 1 },
   glassNavigation: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
-  heading: { minHeight: 72, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, paddingTop: 5 },
-  headingCopy: { flex: 1, gap: 5 },
-  context: { color: color.blue, fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  title: { color: color.text, fontSize: 32, lineHeight: 38, letterSpacing: -0.85, fontWeight: '700' },
+  heading: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  titleFrame: { flex: 1, minHeight: markSize, justifyContent: 'center', paddingHorizontal: 12,
+    borderRadius: frameRadius, backgroundColor: color.panel, borderColor: color.edge, borderWidth: StyleSheet.hairlineWidth },
+  glassFrame: { backgroundColor: 'transparent', borderColor: 'transparent' },
+  title: { color: color.text, fontSize: 26, lineHeight: 34, letterSpacing: -0.65, fontWeight: '700' },
 }));

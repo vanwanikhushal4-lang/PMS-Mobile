@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { I18nManager, StyleSheet, Text, View } from 'react-native';
 import { AuthError } from '../../scm/auth-api';
-import { authClient, authConfig, frontendPreview } from '../../scm/auth-config';
+import { authClient } from '../../scm/auth-config';
 import { deskReference, deskSectionCapabilities, deskSectionLabels, helpdeskAccess, type DeskSection } from '../../scm/helpdesk-contract';
 import { canOpenServices } from '../../scm/service-contract';
 import { useSession } from '../../scm/session';
@@ -24,13 +24,11 @@ export default function WorkspaceScreen() {
   const [pane, setPane] = useState({ index: 0, shift: 0 });
   const { result, lastReady, reload } = useProtectedRead(readIncidents);
   if (state.kind !== 'active') return null;
-  const company = state.session.identity.companyName;
-  const context = frontendPreview ? `${company} · Sample data` : authConfig?.fixture ? `${company} · Local test server` : company;
   const capabilities = state.session.identity.capabilities;
   const deskSections = (Object.keys(deskSectionCapabilities) as DeskSection[])
     .filter((section) => capabilities.includes(deskSectionCapabilities[section]));
   return <Screen workspace>
-    <WorkspaceHeading title="Service desk" context={context} />
+    <WorkspaceHeading title="Service desk" />
     {canOpenServices(capabilities) ? <TextAction label="Requests and outages" material="glass" testID="open-service-requests"
       onPress={() => router.push('/services')} /> : null}
     {deskSections.length ? <View style={styles.entries}>

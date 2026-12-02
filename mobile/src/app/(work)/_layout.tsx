@@ -8,6 +8,8 @@ import { canOpenSales } from '../../scm/sales-contract';
 import { canOpenOrders } from '../../scm/orders-contract';
 import { canOpenSpecialist } from '../../scm/specialist-contract';
 import { taskActivityRead } from '../../scm/task-register';
+import { hasServiceTab } from '../../scm/workspace-contract';
+import { isManagingDirector } from '../../scm/md-home';
 import { hasNativeGlass, NativeTabBar } from '../../ui/Glass';
 import { Icon } from '../../ui/Primitives';
 import { useReducedMotion } from '../../ui/motion';
@@ -18,12 +20,18 @@ export default function WorkLayout() {
   const { state } = useSession();
   const reduced = useReducedMotion();
   if (state.kind !== 'active') return null;
-  const { capabilities } = state.session.identity;
+  const { capabilities, role } = state.session.identity;
   const canOpenWork = capabilities.includes('tasks.assigned-by-me') || capabilities.includes(taskActivityRead) || canOpenSpecialist(capabilities);
   const canOpenCommercial = canOpenSales(capabilities) || canOpenOrders(capabilities);
-  if (!frontendPreview && hasNativeGlass()) {
+  const canOpenService = hasServiceTab(role);
+  const canOpenMdHome = isManagingDirector(role);
+  if (hasNativeGlass()) {
     return <NativeTabBar.Provider value>
       <NativeTabs tintColor={color.blue} minimizeBehavior={reduced ? 'never' : 'onScrollDown'}>
+      <NativeTabs.Trigger name="md-home" disableAutomaticContentInsets hidden={!canOpenMdHome} testID="tab-md-home">
+        <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
+        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="projects" disableAutomaticContentInsets hidden={!capabilities.includes('projects.read')} testID="tab-projects">
         <NativeTabs.Trigger.Icon sf={{ default: 'folder', selected: 'folder.fill' }} />
         <NativeTabs.Trigger.Label>Projects</NativeTabs.Trigger.Label>
@@ -36,7 +44,7 @@ export default function WorkLayout() {
         <NativeTabs.Trigger.Icon sf={{ default: 'briefcase', selected: 'briefcase.fill' }} />
         <NativeTabs.Trigger.Label>Sales</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="workspace" disableAutomaticContentInsets testID="tab-service">
+      <NativeTabs.Trigger name="workspace" disableAutomaticContentInsets hidden={!canOpenService} testID="tab-service">
         <NativeTabs.Trigger.Icon sf="headphones" />
         <NativeTabs.Trigger.Label>Service</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
@@ -57,6 +65,10 @@ export default function WorkLayout() {
     tabBarLabelStyle: { fontWeight: '600' },
     sceneStyle: { backgroundColor: color.base },
   }}>
+    <Tabs.Protected guard={canOpenMdHome}>
+      <Tabs.Screen name="md-home" options={{ title: 'Home', tabBarButtonTestID: 'tab-md-home',
+        tabBarIcon: ({ color }) => <Icon name="home" tint={color} size={23} /> }} />
+    </Tabs.Protected>
     <Tabs.Protected guard={capabilities.includes('projects.read')}>
       <Tabs.Screen name="projects" options={{ title: 'Projects', tabBarIcon: ({ color }) => <Icon name="projects" tint={color} size={23} /> }} />
     </Tabs.Protected>
@@ -68,8 +80,10 @@ export default function WorkLayout() {
       <Tabs.Screen name="sales" options={{ title: 'Sales', tabBarButtonTestID: 'tab-sales',
         tabBarIcon: ({ color }) => <Icon name="briefcase" tint={color} size={23} /> }} />
     </Tabs.Protected>
-    <Tabs.Screen name="workspace" options={{ title: 'Service', tabBarButtonTestID: 'tab-service',
-      tabBarIcon: ({ color }) => <Icon name="service" tint={color} size={23} /> }} />
+    <Tabs.Protected guard={canOpenService}>
+      <Tabs.Screen name="workspace" options={{ title: 'Service', tabBarButtonTestID: 'tab-service',
+        tabBarIcon: ({ color }) => <Icon name="service" tint={color} size={23} /> }} />
+    </Tabs.Protected>
     <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarButtonTestID: 'tab-profile',
       tabBarIcon: ({ color }) => <Icon name="profile" tint={color} size={23} /> }} />
     </Tabs>

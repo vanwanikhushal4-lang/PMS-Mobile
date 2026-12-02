@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { canOpenHelpdesk, deskId, deskKind, deskReference, deskSectionCapabilities, type DeskSection, type TicketTarget } from '../scm/helpdesk-contract';
 import { useSession } from '../scm/session';
+import { hasServiceTab } from '../scm/workspace-contract';
 import { HelpdeskWorkspace } from '../ui/HelpdeskWorkspace';
 
 export default function HelpdeskScreen() {
@@ -15,6 +16,7 @@ export default function HelpdeskScreen() {
     else if (deskReference(reference)) target = { kind, reference };
   }
   const routeKey = [initialSection, kind, id, reference].join('/');
+  const returnRoute = hasServiceTab(state.session.identity.role) ? '/workspace' : '/';
   return <HelpdeskWorkspace key={routeKey} initialSection={initialSection} initialTarget={target}
-    close={() => router.canGoBack() ? router.back() : router.replace('/workspace')} />;
+    close={() => router.canGoBack() ? router.back() : router.replace(returnRoute)} />;
 }

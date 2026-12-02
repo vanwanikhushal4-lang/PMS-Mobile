@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decodeWorkspace } from '../src/scm/workspace-contract.ts';
+import { decodeWorkspace, hasServiceTab } from '../src/scm/workspace-contract.ts';
 
 const status = { status: 'Assigned', count: 2 };
 const update = { incidentId: 'INC-381', status: 'Assigned', date: '2026-11-03T09:18:00', message: null };
 const response = (statuses = [status], activity = [update]) => ({ kind: 'workspace', statuses, activity });
+
+test('the Service tab is reserved for the Support role', () => {
+  assert.equal(hasServiceTab('Support'), true);
+  assert.equal(hasServiceTab(' SUPPORT '), true);
+  for (const role of ['Support Manager', 'Support_Manager', 'Developer', 'Engineer', 'Ticket Co-ordinator', 'Admin', 'MD', 'User', '']) {
+    assert.equal(hasServiceTab(role), false, role);
+  }
+});
 
 test('workspace totals are derived from the counts, including an unknown status', () => {
   const statuses = [status, { status: null, count: 1 }];

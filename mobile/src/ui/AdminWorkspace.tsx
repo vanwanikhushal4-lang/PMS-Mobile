@@ -48,7 +48,7 @@ export function AdminWorkspace({ close }: { close: () => void }) {
   const list = (resource: AdminResource) => setPanel({ type: 'list', resource });
   const detail = (resource: AdminResource, id: number) => setPanel({ type: 'detail', resource, id });
   return <Screen workspace keyboard>
-    <WorkspaceHeading title="Administration" context={role ? state.session.identity.companyName + ' · Sample data' : state.session.identity.companyName} />
+    <WorkspaceHeading title="Administration" />
     <Animated.View style={[styles.content, arrival]}>
       {panel.type === 'home' ? <>
         <TextAction label="Back to Profile" material="glass" onPress={close} />

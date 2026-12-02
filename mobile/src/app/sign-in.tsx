@@ -34,7 +34,7 @@ export default function SignInScreen() {
   const router = useRouter();
   const { accept } = useSession();
   const [stage, setStage] = useState<Stage>({ kind: 'account' });
-  const [companyCode, setCompany] = useState('');
+  const [companyCode, setCompany] = useState('VSPL');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -132,7 +132,7 @@ export default function SignInScreen() {
     account: 'Sign in to SCM', mfa: stage.kind === 'mfa' && stage.pending.kind === 'enrollment' ? 'Set up your authenticator' : 'Verify your sign-in',
     recover: 'Recover your account', 'recover-code': 'Enter your recovery code', reset: 'Set a new password', 'reset-done': 'Password updated',
   }[stage.kind];
-  let hint = 'Enter your company code and the credentials your company set up for PMS.';
+  let hint = 'Enter your PMS username and password. Change the company code if you use a different company.';
   if (stage.kind === 'mfa') {
     hint = stage.pending.kind === 'enrollment' ? 'Scan the code or enter the setup key in your authenticator, then verify with the code it generates'
       : stage.pending.method === 'sms' ? `Enter the code sent by text${stage.pending.maskedDestination ? ` to ${stage.pending.maskedDestination}` : ''}`

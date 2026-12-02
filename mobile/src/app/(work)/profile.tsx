@@ -20,7 +20,7 @@ export default function ProfileScreen() {
   const { state } = useSession();
   if (state.kind !== 'active') return null;
   return <Screen workspace keyboard>
-    <WorkspaceHeading title="Profile" context={state.session.identity.companyName} />
+    <WorkspaceHeading title="Profile" />
     <View style={styles.content}>
       <Profile key={state.grant.sessionToken} identity={state.session.identity} />
     </View>

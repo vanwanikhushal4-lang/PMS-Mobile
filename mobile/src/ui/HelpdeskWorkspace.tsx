@@ -65,7 +65,7 @@ export function HelpdeskWorkspace({ initialSection, initialTarget, close }: { in
   const listHeading = section === 'problems' ? 'Raise a problem' : 'Report an incident';
 
   return <Screen workspace keyboard>
-    <WorkspaceHeading title="Service desk" context={state.session.identity.companyName} />
+    <WorkspaceHeading title="Service desk" />
     <Animated.View style={[styles.content, arrival]}>
       {panel.type === 'sections' ? <TextAction label="Service overview" material="glass" testID="desk-overview" onPress={close} /> : null}
       {navigationVisible ? <>

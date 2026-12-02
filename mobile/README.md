@@ -4,16 +4,16 @@ The React Native client lives in this folder. The [migration plan](../docs/mobil
 
 The [backend API contract](../docs/backend-api-requirements.md) lists the endpoints, payloads, roles, uploads, pagination and error behavior. Use the [Java backend setup](../backend/mobile-auth/README.md) to run the full seeded service locally.
 
-## Preview without a backend
+## Web development preview
 
 ```sh
 npm ci
-EXPO_PUBLIC_SCM_FRONTEND_PREVIEW=1 npm run ios
+EXPO_PUBLIC_SCM_FRONTEND_PREVIEW=1 npm run web
 ```
 
-Use `npm run web` or `npm run android` in the same command for those targets. Development preview opens a sample account automatically and displays a sample-data banner. It uses client memory, makes no API calls, and resets on reload. Projects, bookmarks, project creation, document review, kickoff scheduling/file selection, task assignment, work logs/completion, date changes/approvals and the publishing browser can be inspected. Account challenge/recovery flows still require their real integration or the existing isolated fixtures. Selected kickoff files stay on the device in this mode. No invitations are sent.
+Web development preview opens a sample account automatically and displays a sample-data banner. It uses client memory and resets on reload. Projects, bookmarks, project creation, document review, kickoff scheduling and file selection, task assignment, work logs, dates, and publishing can be inspected in the browser.
 
-To connect to the backend, unset `EXPO_PUBLIC_SCM_FRONTEND_PREVIEW` and set `EXPO_PUBLIC_SCM_AUTH_URL` to its HTTPS base ending in `/mobile/v1/auth/`. Preview is gated by `__DEV__` and cannot authenticate a release build. The Java loopback fixture supports scheduling and attachment downloads.
+Native builds sign in through `EXPO_PUBLIC_SCM_AUTH_URL`. Use the HTTPS API base ending in `/mobile/v1/auth/` or the Java loopback fixture for a simulator run.
 
 ## Integrated development
 

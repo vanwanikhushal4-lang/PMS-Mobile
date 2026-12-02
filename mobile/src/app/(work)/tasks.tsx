@@ -37,11 +37,11 @@ export default function AssignedTasksScreen() {
   const canReadSpecialist = canOpenSpecialist(capabilities);
 
   if (canReadSpecialist && (specialist || (!canReadGeneral && !canReadActivity))) return <Screen workspace keyboard>
-    <WorkspaceHeading title="Specialist work" context={state.kind === 'active' ? state.session.identity.companyName : undefined} />
+    <WorkspaceHeading title="Specialist work" />
     <View style={styles.content}><SpecialistWorkspace capabilities={capabilities} close={canReadGeneral || canReadActivity ? () => setSpecialist(false) : undefined} /></View>
   </Screen>;
   if (!canReadGeneral && canReadActivity) return <Screen workspace>
-    <WorkspaceHeading title="My work" context={state.kind === 'active' ? state.session.identity.companyName : undefined} />
+    <WorkspaceHeading title="My work" />
     <View style={styles.content}>
       {canReadSpecialist ? <TextAction label="Specialist work" material="glass" onPress={() => setSpecialist(true)} /> : null}
       <TaskRegister />
@@ -50,7 +50,7 @@ export default function AssignedTasksScreen() {
   if (!canReadGeneral) return null;
 
   return <Screen workspace keyboard>
-    <WorkspaceHeading title={creating ? 'Create task' : 'My work'} context={state.kind === 'active' ? state.session.identity.companyName : undefined} />
+    <WorkspaceHeading title={creating ? 'Create task' : 'My work'} />
     {creating ? <View style={styles.content}><StandaloneTaskForm cancel={() => setCreating(false)} onDone={(id) => {
       setView({ queue: 1, task: id });
       setCreating(false);

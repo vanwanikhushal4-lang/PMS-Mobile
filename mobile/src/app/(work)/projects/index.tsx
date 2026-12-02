@@ -41,7 +41,7 @@ export default function ProjectsScreen() {
   }
 
   return <Screen keyboard workspace>
-    <WorkspaceHeading title="Projects" context={state.kind === 'active' ? state.session.identity.companyName : undefined} />
+    <WorkspaceHeading title="Projects" />
     <View style={styles.content}>
       {canCreate ? <Action label="Create project" secondary testID="open-project-create" onPress={() => router.push('/projects/create')} /> : null}
       {canBrowsePublishing ? <TextAction label="Publish Project" testID="open-publishing" onPress={() => router.push('/projects/publishing')} /> : null}

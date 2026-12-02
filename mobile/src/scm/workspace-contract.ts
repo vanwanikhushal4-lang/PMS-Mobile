@@ -2,6 +2,10 @@ export type IncidentStatus = { status: string | null; count: number };
 export type IncidentActivity = { incidentId: string; date: string | null; status: string | null; message: string | null };
 export type Workspace = { statuses: IncidentStatus[]; activity: IncidentActivity[]; total: number };
 
+export function hasServiceTab(role: string) {
+  return role.trim().toLowerCase() === 'support';
+}
+
 function object(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }

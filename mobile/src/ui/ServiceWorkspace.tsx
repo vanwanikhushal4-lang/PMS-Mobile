@@ -58,7 +58,7 @@ export function ServiceWorkspace({ initialSection, initialTarget, close }: {
   const navigation = panel.type === 'home' || panel.type === 'record';
 
   return <Screen workspace keyboard>
-    <WorkspaceHeading title="Requests and outages" context={role ? state.session.identity.companyName + ' · Sample data' : state.session.identity.companyName} />
+    <WorkspaceHeading title="Requests and outages" />
     <Animated.View style={[styles.body, arrival]}>
       {panel.type === 'home' ? <TextAction label="Service overview" material="glass" testID="service-overview" onPress={close} /> : null}
       {navigation ? <>

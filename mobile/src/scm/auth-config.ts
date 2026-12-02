@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { createAuthClient, resolveAuthConfig } from './auth-api';
 import { preview } from './frontend-preview';
 
-export const frontendPreview = __DEV__ && process.env.EXPO_PUBLIC_SCM_FRONTEND_PREVIEW === '1';
+export const frontendPreview = Platform.OS === 'web' && __DEV__ && process.env.EXPO_PUBLIC_SCM_FRONTEND_PREVIEW === '1';
 const standaloneQA = Platform.OS === 'ios' && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient
   && Constants.expoConfig?.ios?.bundleIdentifier === 'com.velox.scm.mobile.qa';
 export const authConfig = frontendPreview

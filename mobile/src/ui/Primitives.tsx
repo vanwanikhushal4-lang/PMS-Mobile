@@ -6,7 +6,7 @@ import { GlassLayer, NativeTabBar, useGlassControls } from './Glass';
 import { useReducedMotion } from './motion';
 import { createThemedStyles, usePalette } from './theme';
 
-export function Icon({ name, size = 18, tint, filled = false }: { name: 'arrow' | 'back' | 'refresh' | 'link' | 'lock' | 'check' | 'eye' | 'eye-off' | 'exit' | 'projects' | 'work' | 'briefcase' | 'service' | 'profile' | 'search' | 'bookmark' | 'sun' | 'moon'; size?: number; tint?: ColorValue; filled?: boolean }) {
+export function Icon({ name, size = 18, tint, filled = false }: { name: 'arrow' | 'back' | 'refresh' | 'link' | 'lock' | 'check' | 'eye' | 'eye-off' | 'exit' | 'home' | 'projects' | 'work' | 'briefcase' | 'service' | 'profile' | 'search' | 'bookmark' | 'sun' | 'moon'; size?: number; tint?: ColorValue; filled?: boolean }) {
   const color = usePalette();
   const path = {
     arrow: 'M4 12h15m-6-6 6 6-6 6', back: 'M20 12H5m6 6-6-6 6-6',
@@ -16,6 +16,7 @@ export function Icon({ name, size = 18, tint, filled = false }: { name: 'arrow' 
     check: 'm5 12 4 4L19 6', eye: 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Zm10-2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z',
     'eye-off': 'M3 3l18 18M10.6 6.1C11 6 11.5 6 12 6c6.5 0 10 6 10 6a13 13 0 0 1-2.1 2.5M6.2 7.7A14 14 0 0 0 2 12s3.5 6 10 6a10 10 0 0 0 4-.8',
     exit: 'M10 17l5-5-5-5m5 5H3m10-9h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5',
+    home: 'm3 10 9-7 9 7M5.5 9v11h4.25v-6h4.5v6h4.25V9',
     projects: 'M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7m0 2h18',
     work: 'M9 11l2 2 4-4m-6 8h6M8 4H6a2 2 0 0 0-2 2v14h16V6a2 2 0 0 0-2-2h-2M9 3h6v4H9z',
     briefcase: 'M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zm0 4h18m-10 0v2h2v-2',
@@ -62,13 +63,17 @@ export function Action({ label, onPress, icon = 'arrow', secondary = false, busy
     if (reduced || busy) { scale.stopAnimation(); scale.setValue(1); }
     return () => { scale.stopAnimation(); };
   }, [busy, reduced, scale]);
-  const press = (toValue: number) => {
+  const pressIn = () => {
     if (reduced) return;
-    Animated.timing(scale, { toValue, duration: toValue < 1 ? 100 : 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(scale, { toValue: 0.975, duration: 105, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  };
+  const pressOut = () => {
+    if (reduced) return;
+    Animated.spring(scale, { toValue: 1, stiffness: 350, damping: 24, mass: 0.75, useNativeDriver: true }).start();
   };
   return <Animated.View style={{ transform: [{ scale: reduced ? 1 : scale }] }}>
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ busy, disabled: busy }}
-      disabled={busy} onPressIn={() => press(0.984)} onPressOut={() => press(1)} onPress={onPress}
+      disabled={busy} onPressIn={pressIn} onPressOut={pressOut} onPress={onPress}
       style={({ pressed }) => [styles.action, glass ? styles.glassAction : secondary ? styles.secondary : styles.primary,
         pressed && !glass && styles.pressed]}>
       <GlassLayer radius={26} accent={!secondary} />

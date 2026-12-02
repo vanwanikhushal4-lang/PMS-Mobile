@@ -18,7 +18,7 @@ export default function CreateProjectScreen() {
   const { state } = useSession();
   if (state.kind !== 'active') return null;
   return <Screen keyboard workspace>
-    <WorkspaceHeading title="Create project" context={state.session.identity.companyName} />
+    <WorkspaceHeading title="Create project" />
     {state.session.identity.capabilities.includes('projects.create')
       ? <ProjectForm /> : <View style={styles.content}>
         <FormMessage message="Your account doesn’t have access to create projects." />

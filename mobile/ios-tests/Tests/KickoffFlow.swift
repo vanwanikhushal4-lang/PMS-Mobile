@@ -13,17 +13,21 @@ final class KickoffFlow: XCTestCase {
             tap(app, "workspace-sign-out")
         }
         tap(app, "open-sign-in")
-        type(app.textFields["auth-company"], "QA-A", sequential: true)
+        let company = app.textFields["auth-company"]
+        XCTAssertTrue(company.waitForExistence(timeout: 10))
+        XCTAssertEqual(company.value as? String, "VSPL")
+        company.tap()
+        company.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "VSPL".count))
+        type(company, "QA-A", sequential: true)
         type(app.textFields["auth-username"], "kickoff-director")
         type(app.secureTextFields["auth-password"], "Stage-only-password-28")
         tap(app, "auth-submit")
 
         let projects = app.descendants(matching: .any)["tab-projects"].firstMatch
         XCTAssertTrue(projects.waitForExistence(timeout: 15), "The signed-in tab bar did not appear")
-        snapshot("PMS Projects with system tab bar")
-        tap(app, "tab-service")
-        XCTAssertTrue(app.staticTexts["Service desk"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["MD Home"].waitForExistence(timeout: 10))
         tap(app, "tab-projects")
+        snapshot("PMS Projects with system tab bar")
         tap(app, "project-44")
         tap(app, "Details for UD-71")
         tap(app, "open-kickoff")

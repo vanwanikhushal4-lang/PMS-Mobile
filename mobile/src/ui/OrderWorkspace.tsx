@@ -41,7 +41,7 @@ export function OrderWorkspace({ initialId, close }: { initialId?: number; close
   const open = (id: number) => setSurface({ view: 'record', id });
   const openEditor = (operation: OrderAction, detail: OrderDetail) => setSurface({ view: 'edit', operation, detail });
   return <Screen workspace keyboard>
-    <WorkspaceHeading title="Orders and collections" context={state.session.identity.companyName} />
+    <WorkspaceHeading title="Orders and collections" />
     <Animated.View style={[styles.content, arrival]}>
       {close && surface.view === 'list' ? <TextAction label="Back" material="glass" onPress={close} /> : null}
       {role && (surface.view === 'list' || surface.view === 'record') ? <View style={styles.group}>

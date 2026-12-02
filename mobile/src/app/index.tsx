@@ -5,6 +5,8 @@ import { canOpenSpecialist } from '../scm/specialist-contract';
 import { canOpenSales } from '../scm/sales-contract';
 import { canOpenOrders } from '../scm/orders-contract';
 import { taskActivityRead } from '../scm/task-register';
+import { hasServiceTab } from '../scm/workspace-contract';
+import { isManagingDirector } from '../scm/md-home';
 import { FormMessage, TextAction } from '../ui/Access';
 import { VeloxMark } from '../ui/Brand';
 import { Action, Screen, useTypography } from '../ui/Primitives';
@@ -19,10 +21,11 @@ export default function WelcomeScreen() {
   const introduction = useArrival(0, 12);
   const controls = useArrival(95, 12);
   if (state.kind === 'active') {
-    const { capabilities } = state.session.identity;
+    const { capabilities, role } = state.session.identity;
+    if (isManagingDirector(role)) return <Redirect href="/md-home" />;
     return <Redirect href={capabilities.includes('projects.read') ? '/projects'
       : capabilities.includes('tasks.assigned-by-me') || capabilities.includes(taskActivityRead) || canOpenSpecialist(capabilities) ? '/tasks'
-        : canOpenSales(capabilities) || canOpenOrders(capabilities) ? '/sales' : '/workspace'} />;
+        : canOpenSales(capabilities) || canOpenOrders(capabilities) ? '/sales' : hasServiceTab(role) ? '/workspace' : '/profile'} />;
   }
   return <Screen>
     <View style={styles.main}>

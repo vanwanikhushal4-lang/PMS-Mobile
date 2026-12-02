@@ -37,7 +37,6 @@ export default function SalesScreen() {
   if (state.kind !== 'active') return null;
   const canSeeOrders = canOpenOrders(capabilities);
   if (!kind) return canSeeOrders ? <OrderWorkspace /> : null;
-  const identity = state.session.identity;
   const open = ({ kind, id }: SalesKey) => setSurface({ view: 'record', target: { kind, id } });
   const canCreate = capabilities.includes(salesCapability(kind, 'create')) && !isRevision(kind) && (!role || role === 'author');
   const begin = (mode: SalesFormMode) => setSurface({ view: 'form', mode });
@@ -46,7 +45,7 @@ export default function SalesScreen() {
     else setSurface({ view: 'list' });
   }
   return <Screen workspace keyboard>
-    <WorkspaceHeading title="Sales" context={identity.companyName} />
+    <WorkspaceHeading title="Sales" />
     <View style={styles.content}>
       {canSeeOrders && surface.view === 'list' ? <TextAction label="Orders and collections" material="glass" testID="open-orders"
         onPress={() => router.push('/orders')} /> : null}

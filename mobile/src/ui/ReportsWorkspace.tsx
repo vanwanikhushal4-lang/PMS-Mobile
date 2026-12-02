@@ -29,13 +29,13 @@ export function ReportsWorkspace({ close }: { close: () => void }) {
     authClient?.reportCatalog(grant, role, signal) ?? Promise.reject(new AuthError('unavailable')), [role]);
   const { result, reload } = useProtectedRead(read);
   if (state.kind !== 'active') return null;
-  const { capabilities, companyName } = state.session.identity;
+  const { capabilities } = state.session.identity;
   const catalog = result.kind === 'ready' ? result.data.filter(({ section }) => capabilities.includes(reportAccess[section])) : [];
   const sections = (Object.keys(reportSections) as ReportSection[]).filter((entry) => catalog.some(({ section }) => section === entry));
   const section = sections.includes(selection) ? selection : sections[0];
   const definition = catalog.find(({ id }) => id === report);
   return <Screen workspace keyboard>
-    <WorkspaceHeading title="Reports" context={role ? companyName + ' · Sample data' : companyName} />
+    <WorkspaceHeading title="Reports" />
     <Animated.View style={[styles.content, arrival]}>
       {definition ? <ReportDashboard key={definition.id + '-' + role} definition={definition} role={role}
         exportAllowed={definition.canExport && capabilities.includes(reportAccess.export)} back={() => setReport(undefined)} /> : <>
