@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { AuthError, type Grant } from '../scm/auth-api';
 import { authClient } from '../scm/auth-config';
 import { useProtectedRead } from '../scm/protected-read';
 import type { FormC } from '../scm/publishing-contract';
 import { FormMessage, Phase, TextAction } from './Access';
 import { Action, DetailRecord, useTypography } from './Primitives';
+import { TaskRecordDetails } from './TaskRecordDetails';
 import { createThemedStyles } from './theme';
 
 export function PublishedFormC({ form }: { form: FormC }) {
@@ -45,6 +46,7 @@ export function PublishedOrderTasks({ orderId }: { orderId: number }) {
   const styles = useStyles();
   const type = useTypography();
   const [pages, setPages] = useState<number[]>([]);
+  const [expanded, setExpanded] = useState<number | null>(null);
   const before = pages.at(-1);
   const read = useCallback((grant: Grant, signal: AbortSignal) => authClient
     ? authClient.publishOrderTasks(grant, orderId, before, signal)
@@ -56,20 +58,29 @@ export function PublishedOrderTasks({ orderId }: { orderId: number }) {
     {result.code === 'forbidden' || result.code === 'not-found' ? null : <TextAction label="Try again" onPress={reload} />}
   </>;
   const { items, next } = result.data;
+  function changePage(nextPages: number[]) {
+    setExpanded(null);
+    setPages(nextPages);
+  }
   return <Phase key={before ?? 'first'} shift={10}>
     {items.length ? <View style={styles.rows}>
       {items.map((task) => <View key={task.id} style={styles.card}>
-        <Text style={type.eyebrow}>{['T-' + task.id, task.status].filter(Boolean).join(' · ')}</Text>
-        <Text style={styles.label}>{task.module || 'Unnamed task'}</Text>
-        {task.description ? <Text style={type.body}>{task.description}</Text> : null}
-        {[task.function, task.developer, task.assignedAt].some(Boolean) ? <Text style={type.caption}>
-          {[task.function, task.developer, task.assignedAt].filter(Boolean).join(' · ')}
-        </Text> : null}
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: expanded === task.id }}
+          onPress={() => setExpanded((current) => current === task.id ? null : task.id)}
+          style={({ pressed }) => [styles.taskSummary, pressed && styles.pressed]}>
+          <Text style={type.eyebrow}>{['T-' + task.id, task.status].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.label}>{task.module || 'Unnamed task'}</Text>
+          {task.description ? <Text style={type.body}>{task.description}</Text> : null}
+          {[task.function, task.developer, task.assignedAt].some(Boolean) ? <Text style={type.caption}>
+            {[task.function, task.developer, task.assignedAt].filter(Boolean).join(' · ')}
+          </Text> : null}
+        </Pressable>
+        {expanded === task.id ? <Phase shift={8}><TaskRecordDetails task={task} /></Phase> : null}
       </View>)}
     </View> : <Text style={type.body}>No visible tasks match this order’s customer and product.</Text>}
     {before || next ? <View style={styles.actions}>
-      {before ? <Action label="Previous page" icon="back" secondary onPress={() => setPages(pages.slice(0, -1))} /> : null}
-      {next ? <Action label="Next page" secondary onPress={() => setPages([...pages, next])} /> : null}
+      {before ? <Action label="Previous page" icon="back" secondary onPress={() => changePage(pages.slice(0, -1))} /> : null}
+      {next ? <Action label="Next page" secondary onPress={() => changePage([...pages, next])} /> : null}
     </View> : null}
   </Phase>;
 }
@@ -78,6 +89,8 @@ const useStyles = createThemedStyles((color) => ({
   section: { color: color.text, fontSize: 19, fontWeight: '600' },
   rows: { gap: 8 },
   card: { borderWidth: 1, borderColor: color.edge, borderRadius: 8, backgroundColor: color.panel, padding: 12, gap: 6 },
+  taskSummary: { minHeight: 44, gap: 6 },
+  pressed: { opacity: 0.78 },
   label: { color: color.text, fontSize: 16, fontWeight: '600' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 }));

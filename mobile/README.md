@@ -15,6 +15,19 @@ Web development preview opens a sample account automatically and displays a samp
 
 Native builds sign in through `EXPO_PUBLIC_SCM_AUTH_URL`. Use the HTTPS API base ending in `/mobile/v1/auth/` or the Java loopback fixture for a simulator run.
 
+For the new iPhone login API, set `EXPO_PUBLIC_SCM_IOS_AUTH_URL` to the HTTPS base ending in `/api/mobile/auth/` before building. iPhone sends JSON to `login` and uses the returned bearer token with `me` to check the session and load Profile. This setting takes precedence over the shared web login option on iPhone. The app uses the server's permission codes for native features. The deployment tested on 3 December 2026 provides sign-in and Profile, and still needs scoped Projects and My work routes, MFA, recovery, and token revocation. Sign out clears the iPhone's stored session in this mode.
+
+To build PMS QA against the live LAN server over HTTP, use these settings from `mobile/` before running the iOS prebuild and building the Xcode scheme.
+
+```sh
+export PMS_IOS_VARIANT=qa
+export EXPO_PUBLIC_SCM_IOS_LAN_HTTP=1
+export EXPO_PUBLIC_SCM_IOS_AUTH_URL=http://192.168.0.175:8080/api/mobile/auth/
+npx expo prebuild --platform ios
+```
+
+The QA configuration adds a transport exception for the configured private IPv4 address. Allow local-network access if iOS prompts on a physical device. The LAN session lasts while the app is running. Regular builds use HTTPS.
+
 ## Integrated development
 
 ```sh

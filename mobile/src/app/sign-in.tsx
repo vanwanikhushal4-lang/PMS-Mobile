@@ -149,6 +149,7 @@ export default function SignInScreen() {
         <TextAction label="Back to PMS" testID="auth-back" onPress={() => router.replace('/')} />
       </BrandedTopBar>
       {authConfig?.fixture && <View style={styles.environment}><Icon name="lock" /><Text style={type.caption}>Local test server · Use a test account</Text></View>}
+      {authConfig?.lanHttp && <View style={styles.environment}><Icon name="link" /><Text style={type.caption}>SCM on your local network</Text></View>}
       {authClient && <AccessRail labels={recovery ? ['Account', 'Recovery code', 'New password'] : ['Account', 'Verification']} index={stageIndex} />}
     </Animated.View>
     {authClient ? <Phase key={stage.kind}>
@@ -171,7 +172,7 @@ export default function SignInScreen() {
       </View>}
       {message ? <FormMessage message={message} /> : null}
       <Action label={busy ? 'Please wait…' : action} testID="auth-submit" busy={busy} onPress={stage.kind === 'reset-done' ? () => move({ kind: 'account' }) : submit} />
-      {stage.kind === 'account' && <TextAction label="Forgot your password?" testID="auth-recover" disabled={busy} onPress={() => move({ kind: 'recover' })} />}
+      {stage.kind === 'account' && !authConfig?.iosAuthUrl && <TextAction label="Forgot your password?" testID="auth-recover" disabled={busy} onPress={() => move({ kind: 'recover' })} />}
       {stage.kind !== 'account' && stage.kind !== 'reset-done' && <View style={styles.links}>
         {stage.kind === 'mfa' && stage.pending.kind === 'challenge' && stage.pending.canResend && <TextAction label="Send another code" testID="auth-resend" disabled={busy} onPress={resend} />}
         <TextAction label="Start over" testID="auth-start-over" disabled={busy} onPress={() => move({ kind: 'account' })} />

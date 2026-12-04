@@ -83,6 +83,7 @@ function Profile({ identity }: { identity: Identity }) {
     {contact ? <Phase>
       <Text accessibilityRole="header" style={type.body}>Work and contact</Text>
       <DetailRecord rows={[
+        ...(contact.branch ? [['Branch', contact.branch]] as const : []),
         ['Location', contact.location], ['Site', contact.site], ['Department', contact.department],
         ['Subdepartment', contact.subdepartment], ['Work email', contact.email], ['Phone', contact.phone],
       ]} />

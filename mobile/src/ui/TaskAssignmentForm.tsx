@@ -7,6 +7,7 @@ import { useProtectedRead } from '../scm/protected-read';
 import { useSession } from '../scm/session';
 import type { DaywiseDraft, StandaloneTask, TaskAssignee, TaskTransfer } from '../scm/tasks-contract';
 import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from './Access';
+import { CatalogPageActions, useCatalogPages } from './CatalogPages';
 import { Action, Icon, useTypography } from './Primitives';
 import { WorkspaceTabs } from './Workspace';
 import { createThemedStyles, usePalette } from './theme';
@@ -46,6 +47,8 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   const [requestKey] = useState(submissionKey);
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
+  const pages = useCatalogPages();
+  const { after } = pages;
   const [selection, setSelection] = useState<{ person: TaskAssignee; revision: string | null } | null>(null);
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState({ module: '', description: '', start: '', due: '', weight: '', priority: 1 });
@@ -56,14 +59,15 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   useEffect(() => () => pending.current?.abort(), []);
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
     if (!authClient) return Promise.reject(new AuthError('unavailable'));
-    return main ? authClient.mainTaskAssignees(grant, id, main, term || undefined, signal)
-      : scope ? authClient.standaloneAssignees(grant, scope.context, term || undefined, signal)
-      : authClient.assignees(grant, id, create, term || undefined, signal);
-  }, [create, id, main, scope, term]);
+    return main ? authClient.mainTaskAssignees(grant, id, main, term || undefined, signal, after)
+      : scope ? authClient.standaloneAssignees(grant, scope.context, term || undefined, signal, after)
+      : authClient.assignees(grant, id, create, term || undefined, signal, after);
+  }, [after, create, id, main, scope, term]);
   const { result, reload } = useProtectedRead(read);
 
   function search(value: string) {
     Keyboard.dismiss();
+    pages.reset();
     setTerm(value.trim());
     setSelection(null);
     setError('');
@@ -115,6 +119,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
         if (code === 'candidate-unavailable' || code === 'task-assignment-conflict') {
           setSelection(null);
           setStep(0);
+          pages.reset();
           reload();
         }
       }
@@ -175,6 +180,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
       {result.kind === 'error' ? <>
         <FormMessage message={assignmentError(result.code ? new AuthError(result.code) : null)} />
         <TextAction label="Try again" onPress={reload} />
+        {after ? <TextAction label="Back to first choices" onPress={pages.reset} /> : null}
       </> : null}
       {result.kind === 'ready' ? <>
         {result.data.items.length ? <View style={styles.people}>
@@ -190,7 +196,8 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
             {selection?.person.key === person.key ? <Icon name="check" tint={color.blue} /> : null}
           </Pressable>)}
         </View> : <Text style={type.body}>{term ? 'No eligible assignees match your search.' : 'SCM has no eligible assignees for this work.'}</Text>}
-        {result.data.hasMore ? <Text style={type.caption}>Search by name to see more people</Text> : null}
+        <CatalogPageActions pages={pages} next={result.data.next} more={result.data.hasMore}
+          searchHint="Search by name to see more people." onChange={() => setSelection(null)} />
         {selection ? <Action label={create ? 'Continue' : 'Review reassignment'} onPress={() => { setError(''); setStep(1); }} testID="assignment-continue" /> : null}
       </> : null}
     </Phase>}

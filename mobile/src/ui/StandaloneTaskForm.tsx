@@ -5,6 +5,7 @@ import { authClient } from '../scm/auth-config';
 import { useProtectedRead } from '../scm/protected-read';
 import type { StandaloneTask, TaskContext } from '../scm/tasks-contract';
 import { AccessRail, FormMessage, Phase, SearchField, TextAction } from './Access';
+import { CatalogPageActions, useCatalogPages } from './CatalogPages';
 import { Action, Icon, useTypography } from './Primitives';
 import { TaskAssignmentForm } from './TaskAssignmentForm';
 import { createThemedStyles, usePalette } from './theme';
@@ -17,18 +18,21 @@ export function StandaloneTaskForm({ cancel, onDone }: { cancel: () => void; onD
   const type = useTypography();
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
+  const pages = useCatalogPages();
+  const { after } = pages;
   const [context, setContext] = useState<TaskContext | null>(null);
   const [functionName, setFunctionName] = useState('');
   const [responsibility, setResponsibility] = useState('');
   const [scope, setScope] = useState<StandaloneTask | null>(null);
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
     if (!authClient) return Promise.reject(new AuthError('unavailable'));
-    return authClient.taskContexts(grant, term || undefined, signal);
-  }, [term]);
+    return authClient.taskContexts(grant, term || undefined, signal, after);
+  }, [after, term]);
   const { result, reload } = useProtectedRead(read);
 
   function search(value: string) {
     Keyboard.dismiss();
+    pages.reset();
     setTerm(value.trim());
   }
 
@@ -49,6 +53,7 @@ export function StandaloneTaskForm({ cancel, onDone }: { cancel: () => void; onD
     {result.kind === 'error' ? <>
       <FormMessage message={result.code === 'forbidden' ? 'Your account’s SCM roster could not be verified.' : 'Couldn’t load the available customer and product options.'} />
       {result.code !== 'forbidden' ? <TextAction label="Try again" onPress={reload} /> : null}
+      {result.code !== 'forbidden' && after ? <TextAction label="Back to first choices" onPress={pages.reset} /> : null}
     </> : null}
     {result.kind === 'ready' && context ? <>
       <View style={styles.context}>
@@ -74,7 +79,8 @@ export function StandaloneTaskForm({ cancel, onDone }: { cancel: () => void; onD
           <Icon name="arrow" size={16} tint={color.muted} />
         </Pressable>)}
       </View> : <Text style={type.body}>{term ? 'No customer or product matches your search.' : 'No customer and product combinations are available in your roster.'}</Text>}
-      {result.data.hasMore ? <Text style={type.caption}>Search by customer or product to narrow the list.</Text> : null}
+      <CatalogPageActions pages={pages} next={result.data.next} more={result.data.hasMore}
+        searchHint="Search by customer or product to narrow the list." />
     </> : null}
     <TextAction label="Cancel" onPress={cancel} />
   </Phase>;

@@ -9,11 +9,12 @@ import { FormMessage, Phase, TextAction } from '../../ui/Access';
 import { WorkspaceHeading } from '../../ui/Brand';
 import { BulkTaskAssignments } from '../../ui/BulkTaskAssignments';
 import { useSession } from '../../scm/session';
-import { Action, DetailRecord, Screen, useTypography } from '../../ui/Primitives';
+import { Action, Screen, useTypography } from '../../ui/Primitives';
 import { TaskDatePanel } from '../../ui/TaskDatePanel';
 import { TaskDateQueues } from '../../ui/TaskDateQueues';
 import { TaskReassignment } from '../../ui/TaskAssignmentForm';
 import { TaskRegister } from '../../ui/TaskRegisters';
+import { TaskRecordDetails } from '../../ui/TaskRecordDetails';
 import { StandaloneTaskForm } from '../../ui/StandaloneTaskForm';
 import { SpecialistWorkspace } from '../../ui/SpecialistWorkspace';
 import { TaskWorkLog } from '../../ui/TaskWorkLog';
@@ -132,17 +133,8 @@ function TaskQueue({ queue, initialTask, onComplete, onRequest }: {
                 setConfirmation('Task T-' + task.id + ' reassigned');
                 reload();
               }} /> : null}
-              {incoming || completed ? <TaskWorkLog id={task.id} onComplete={() => onComplete(task.id)} /> : null}
-              <DetailRecord rows={[
-                ['Product suite', task.suite], ['Product tool', task.tool], ['Team lead', task.lead], ['Developer', task.developer],
-                ['Assigned by', task.assigner],
-                ...(task.reference ? [['SCM reference', task.reference]] as const : []),
-                ...(task.function ? [['Function', task.function]] as const : []),
-                ...(task.responsibility ? [['Responsibility', task.responsibility]] as const : []),
-                ...(task.priority ? [['Priority', task.priority]] as const : []),
-                ...(task.weight ? [['Weight', task.weight + '%']] as const : []),
-                ...(task.dateAccess ? [] : [['Start date', task.start], ['Due date', task.due]] as const),
-              ]} />
+              {task.workLog && (incoming || completed) ? <TaskWorkLog id={task.id} onComplete={() => onComplete(task.id)} /> : null}
+              <TaskRecordDetails task={task} datesInPanel={task.dateAccess} />
             </View>
           </Phase> : null}
         </View>)}

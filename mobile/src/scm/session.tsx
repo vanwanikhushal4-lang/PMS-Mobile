@@ -12,7 +12,8 @@ const Session = createContext<{
   signOut: () => Promise<void>; retryRestore: () => void; discardRestore: () => void;
 } | null>(null);
 const key = 'scm.mobile.session.v1';
-const vault = Platform.OS !== 'web' && authConfig?.fixture === false;
+const vault = Platform.OS !== 'web' && authConfig?.url.protocol === 'https:' && authConfig.fixture === false;
+const sessionEndpoint = (authConfig?.iosAuthUrl ?? authConfig?.url)?.href;
 
 export function SessionProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<State>({ kind: 'starting' });
@@ -22,7 +23,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const save = useCallback((value: Grant | null) => {
     if (!vault) return;
     storageQueue.current = storageQueue.current.then(async () => {
-      if (value && authConfig) await SecureStore.setItemAsync(key, JSON.stringify({ endpoint: authConfig.url.href, ...value }), {
+      if (value && sessionEndpoint) await SecureStore.setItemAsync(key, JSON.stringify({ endpoint: sessionEndpoint, ...value }), {
         keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
       });
       else await SecureStore.deleteItemAsync(key);
@@ -59,10 +60,10 @@ export function SessionProvider({ children }: PropsWithChildren) {
           }
           return;
         }
-        if (!vault || !authConfig || !authClient) { clear(); return; }
+        if (!vault || !sessionEndpoint || !authClient) { clear(); return; }
         const stored = await SecureStore.getItemAsync(key);
         if (controller.signal.aborted) return;
-        const grant = stored ? restoreGrant(stored, authConfig.url.href) : null;
+        const grant = stored ? restoreGrant(stored, sessionEndpoint) : null;
         if (!grant) { clear(); return; }
         const session = await authClient.session(grant, controller.signal);
         if (!controller.signal.aborted) accept({ grant, session });

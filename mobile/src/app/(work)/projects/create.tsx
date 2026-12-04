@@ -8,6 +8,7 @@ import { useSession } from '../../../scm/session';
 import type { TaskContext } from '../../../scm/tasks-contract';
 import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from '../../../ui/Access';
 import { WorkspaceHeading } from '../../../ui/Brand';
+import { CatalogPageActions, useCatalogPages } from '../../../ui/CatalogPages';
 import { Action, DetailRecord, Icon, Screen, useTypography } from '../../../ui/Primitives';
 import { createThemedStyles, usePalette } from '../../../ui/theme';
 
@@ -44,6 +45,10 @@ function ProjectForm() {
   const [productTerm, setProductTerm] = useState('');
   const [functionInput, setFunctionInput] = useState('');
   const [functionTerm, setFunctionTerm] = useState('');
+  const productPages = useCatalogPages();
+  const functionPages = useCatalogPages();
+  const afterContext = productPages.after;
+  const afterFunction = functionPages.after;
   const [context, setContext] = useState<TaskContext | null>(null);
   const [functionName, setFunctionName] = useState('');
   const [name, setName] = useState('');
@@ -54,8 +59,8 @@ function ProjectForm() {
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const read = useCallback((grant: Grant, signal: AbortSignal) => authClient
-    ? authClient.projectCreateOptions(grant, { query: productTerm || undefined, functionQuery: functionTerm || undefined }, signal)
-    : Promise.reject(new AuthError('unavailable')), [functionTerm, productTerm]);
+    ? authClient.projectCreateOptions(grant, { query: productTerm || undefined, functionQuery: functionTerm || undefined, afterContext, afterFunction }, signal)
+    : Promise.reject(new AuthError('unavailable')), [afterContext, afterFunction, functionTerm, productTerm]);
   const { result, reload } = useProtectedRead(read);
 
   function go(next: number) {
@@ -67,8 +72,8 @@ function ProjectForm() {
 
   function search(value: string) {
     Keyboard.dismiss();
-    if (step === 0) setProductTerm(value.trim());
-    else setFunctionTerm(value.trim());
+    if (step === 0) { productPages.reset(); setProductTerm(value.trim()); }
+    else { functionPages.reset(); setFunctionTerm(value.trim()); }
   }
 
   async function save() {
@@ -89,11 +94,13 @@ function ProjectForm() {
       if (code === 'expired') expire(grant.sessionToken);
       else if (code === 'project-context-unavailable') {
         setContext(null);
+        productPages.reset();
         go(0);
         setError('Your account can no longer use that customer and product combination.');
         reload();
       } else if (code === 'project-function-unavailable') {
         setFunctionName('');
+        functionPages.reset();
         go(1);
         setError('That function is no longer available in SCM. Choose another function.');
         reload();
@@ -127,6 +134,8 @@ function ProjectForm() {
       {step < 3 && result.kind === 'error' ? <>
         <FormMessage message={result.code === 'forbidden' ? 'Your account can no longer create projects.' : 'Couldn’t load the SCM catalog.'} />
         {result.code !== 'forbidden' ? <TextAction label="Try again" onPress={reload} /> : null}
+        {result.code !== 'forbidden' && (afterContext || afterFunction) ? <TextAction label="Back to first choices"
+          onPress={() => { productPages.reset(); functionPages.reset(); }} /> : null}
       </> : null}
       {result.kind === 'ready' && step < 2 ? <>
         <SearchField label={step === 0 ? 'Find a customer or product' : 'Find a function'} value={input}
@@ -137,12 +146,14 @@ function ProjectForm() {
             {result.data.contexts.map((item) => <Option key={JSON.stringify(item)} title={item.customer} subtitle={item.suite + ' · ' + item.tool}
               onPress={() => { setContext(item); go(1); }} />)}
           </View> : <Text style={type.body}>{term ? 'No customer or product matches your search.' : 'Your account has no available customer and product combinations.'}</Text>}
-          {result.data.moreContexts ? <Text style={type.caption}>Search by customer, suite, or tool to narrow the list.</Text> : null}
+          <CatalogPageActions pages={productPages} next={result.data.nextContext} more={result.data.moreContexts}
+            searchHint="Search by customer, suite, or tool to narrow the list." />
         </> : <>
           {result.data.functions.length ? <View style={styles.options}>
             {result.data.functions.map((item) => <Option key={item} title={item} onPress={() => { setFunctionName(item); go(2); }} />)}
           </View> : <Text style={type.body}>{term ? 'No functions match your search.' : 'SCM has no configured project functions.'}</Text>}
-          {result.data.moreFunctions ? <Text style={type.caption}>Search by function to narrow the list.</Text> : null}
+          <CatalogPageActions pages={functionPages} next={result.data.nextFunction} more={result.data.moreFunctions}
+            searchHint="Search by function to narrow the list." />
         </>}
       </> : null}
       {result.kind === 'ready' && step === 2 ? <>

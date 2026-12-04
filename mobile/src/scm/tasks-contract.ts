@@ -1,9 +1,11 @@
+import { isCatalogCursor } from './catalog-cursor.ts';
+
 export type AssignedTask = {
   id: number; module: string; status: string; customer: string; suite: string; tool: string;
   description: string; lead: string; developer: string; assigner: string; start: string; due: string;
   workLog: boolean; dateAccess: boolean; dateApproval: string; reassignable: boolean;
   reference: string; priority: string; weight: string; function: string; responsibility: string;
-  dateReview: DateReview | null; assignedAt: string;
+  dateReview: DateReview | null; assignedAt: string; manager?: string; remark?: string;
 };
 export type AssignedTaskPage = { items: AssignedTask[]; next: number | null };
 export type WorkLog = {
@@ -62,28 +64,30 @@ export function decodeAssignedTasks(value: unknown): AssignedTaskPage | null {
     if (!row) return null;
     const { id: number, module, status, customer, suite, tool, description, lead, developer, assigner, start, due,
       workLog = false, dateAccess = false, dateApproval = '', reassignable = false, reference = '', priority = '', weight = '',
-      function: functionName = '', responsibility = '', assignedAt = '' } = row;
+      function: functionName = '', responsibility = '', assignedAt = '', manager, remark } = row;
     const previous = items.at(-1);
     if (!id(number) || (previous && number >= previous.id) || !label(module) || !label(status) || !label(customer)
       || !label(suite) || !label(tool) || typeof description !== 'string' || description.length > 16_384
       || !label(lead) || !label(developer) || !label(assigner) || !label(start) || !label(due) || typeof workLog !== 'boolean'
       || typeof dateAccess !== 'boolean' || !label(dateApproval) || typeof reassignable !== 'boolean'
-      || !label(reference) || !label(priority) || !label(weight) || !label(functionName) || !label(responsibility) || !label(assignedAt)) return null;
+      || !label(reference) || !label(priority) || !label(weight) || !label(functionName) || !label(responsibility) || !label(assignedAt)
+      || (manager !== undefined && !label(manager)) || (remark !== undefined && (typeof remark !== 'string' || remark.length > 16_384))) return null;
     const dateReview = decodeDateReview(row.dateReview);
     if (row.dateReview !== undefined && row.dateReview !== null && (!dateReview || !dateAccess)) return null;
     items.push({ id: number, module, status, customer, suite, tool, description, lead, developer, assigner, start, due,
-      workLog, dateAccess, dateApproval, reassignable, reference, priority, weight, function: functionName, responsibility, dateReview, assignedAt });
+      workLog, dateAccess, dateApproval, reassignable, reference, priority, weight, function: functionName, responsibility, dateReview, assignedAt,
+      ...(manager === undefined ? {} : { manager }), ...(remark === undefined ? {} : { remark }) });
   }
   const next = body.next;
   if (next !== null && (!id(next) || items.length !== 30 || items.at(-1)?.id !== next)) return null;
   return { items, next };
 }
 
-export function decodeTaskAssignees(value: unknown) {
+export function decodeTaskAssignees(value: unknown, after?: string) {
   const body = object(value);
   if (body?.kind !== 'task-assignees' || (body.id !== null && !id(body.id)) || typeof body.hasMore !== 'boolean'
     || !Array.isArray(body.items) || body.items.length > 30 || (body.hasMore && body.items.length !== 30)
-    || (body.revision !== null && !revisionToken(body.revision))) return null;
+    || (body.revision !== null && !revisionToken(body.revision)) || !isCatalogCursor(body.next, body.hasMore, after)) return null;
   const items: TaskAssignee[] = [];
   const keys = new Set<string>();
   for (const raw of body.items as unknown[]) {
@@ -95,7 +99,8 @@ export function decodeTaskAssignees(value: unknown) {
     keys.add(key);
     items.push({ key, name, role, lead, manager });
   }
-  return { id: body.id, revision: body.revision, items, hasMore: body.hasMore, context: decodeTaskContext(body.context) };
+  return { id: body.id, revision: body.revision, items, hasMore: body.hasMore, context: decodeTaskContext(body.context),
+    ...(body.next !== undefined ? { next: body.next } : {}) };
 }
 
 export function decodeTaskContext(value: unknown): TaskContext | null {
@@ -116,10 +121,11 @@ function choiceList(value: unknown): string[] | null {
   return items;
 }
 
-export function decodeTaskContexts(value: unknown) {
+export function decodeTaskContexts(value: unknown, after?: string) {
   const body = object(value);
   if (body?.kind !== 'task-contexts' || typeof body.hasMore !== 'boolean' || !Array.isArray(body.items)
-      || body.items.length > 30 || (body.hasMore && body.items.length !== 30)) return null;
+      || body.items.length > 30 || (body.hasMore && body.items.length !== 30)
+      || !isCatalogCursor(body.next, body.hasMore, after)) return null;
   const functions = choiceList(body.functions);
   const responsibilities = choiceList(body.responsibilities);
   if (!functions || !responsibilities) return null;
@@ -129,7 +135,7 @@ export function decodeTaskContexts(value: unknown) {
     if (!context) return null;
     items.push(context);
   }
-  return { items, hasMore: body.hasMore, functions, responsibilities };
+  return { items, hasMore: body.hasMore, functions, responsibilities, ...(body.next !== undefined ? { next: body.next } : {}) };
 }
 
 function validHistoryCursor(cursor: unknown, last: number | undefined, hasMore: boolean) {

@@ -7,10 +7,11 @@ import { scheduleLabel, taskSchedule } from '../scm/project-schedule';
 import { useSession } from '../scm/session';
 import type { AssignedTask } from '../scm/tasks-contract';
 import { FormMessage, Phase, SearchField, TextAction } from './Access';
-import { Action, DetailRecord, useTypography } from './Primitives';
+import { Action, useTypography } from './Primitives';
 import { TaskDatePanel } from './TaskDatePanel';
 import { TaskAssignmentForm, TaskReassignment } from './TaskAssignmentForm';
 import { BulkDaywiseForm } from './TaskRegisters';
+import { TaskRecordDetails } from './TaskRecordDetails';
 import { TaskWorkLog } from './TaskWorkLog';
 import { useReducedMotion } from './motion';
 import { createThemedStyles, usePalette } from './theme';
@@ -240,15 +241,7 @@ function TaskDetails({ task, close, onChanged }: { task: AssignedTask; close: ()
             onChanged={(action) => onChanged(action === 'request' ? 'Date request sent' : 'Dates approved')} /> : null}
           {task.reassignable ? <TaskReassignment id={task.id} onDone={() => onChanged('Task reassigned')} /> : null}
           {task.workLog ? <TaskWorkLog id={task.id} onComplete={() => onChanged('Task T-' + task.id + ' completed')} /> : null}
-          <DetailRecord rows={[
-            ['Status', task.status], ['Assignee', task.developer], ['Assigned by', task.assigner], ['Team lead', task.lead],
-            ...(task.reference ? [['SCM reference', task.reference]] as const : []),
-            ...(task.function ? [['Function', task.function]] as const : []),
-            ...(task.responsibility ? [['Responsibility', task.responsibility]] as const : []),
-            ...(task.priority ? [['Priority', task.priority]] as const : []),
-            ...(task.weight ? [['Weight', task.weight + '%']] as const : []),
-            ...(task.dateAccess ? [] : [['Start date', task.start], ['Due date', task.due]] as const),
-          ]} />
+          <TaskRecordDetails task={task} datesInPanel={task.dateAccess} showStatus />
         </ScrollView>
       </View>
     </KeyboardAvoidingView>

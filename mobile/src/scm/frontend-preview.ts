@@ -40,6 +40,14 @@ const participants = { heads: [{ id: 11, name: 'Aditi Shah' }], sales: [{ id: 12
   managers: [{ id: 13, name: 'Noor Paul' }, { id: 14, name: 'Dev Singh' }] };
 const rooms = ['SecureIT - 901', 'ScanPlus - 906', 'AssetGrid - 908', 'Conference - 1st Floor'];
 
+function catalogPage<T>(rows: T[], after: unknown) {
+  const match = typeof after === 'string' ? /^preview_catalog_(\d+)$/.exec(after) : null;
+  const offset = match ? Number(match[1]) : 0;
+  const end = offset + 30;
+  const hasMore = end < rows.length;
+  return { items: rows.slice(offset, end), hasMore, next: hasMore ? `preview_catalog_${end}` : null };
+}
+
 export function createFrontendPreview() {
   const accountAccess = createAccountPreview();
   const specialist = createSpecialistPreview();
@@ -73,6 +81,7 @@ export function createFrontendPreview() {
       'Record the launch checklist with the project team.'][index],
     lead: 'Aditi Shah', developer: index === 1 ? 'Noor Paul' : identity.displayName,
     assigner: index === 1 ? 'Dev Singh' : identity.displayName, start: '2026-11-18', due: '2026-11-25',
+    manager: 'Aditi Shah', remark: index === 0 ? 'Confirm the rollout checklist with the project team.' : '',
     workLog: true, dateAccess: true, dateApproval: '', reassignable: true, reference: `T-${206 - index}`, priority: 'High',
     weight: '25', function: 'Development', responsibility: 'Internal', dateReview: null, assignedAt: '2026-11-18',
   }));
@@ -322,11 +331,12 @@ export function createFrontendPreview() {
         project.favorite = input.favorite === true;
         return response({ kind: 'project-favorite', projectId: id, favorite: project.favorite });
       case 'projects/create-options': {
-        const options = contexts().filter((entry) => match([entry.customer, entry.suite, entry.tool].join(' ')));
-        const functions = admin.labels('functions').filter((label) => typeof input.functionQuery !== 'string'
-          || label.toLowerCase().includes(input.functionQuery.toLowerCase()));
-        return response({ kind: 'project-create-options', contexts: options.slice(0, 30), functions: functions.slice(0, 30),
-          responsibilities: admin.labels('responsibilities').slice(0, 30), moreContexts: options.length > 30, moreFunctions: functions.length > 30 });
+        const options = catalogPage(contexts().filter((entry) => match([entry.customer, entry.suite, entry.tool].join(' '))), input.afterContext);
+        const functions = catalogPage(admin.labels('functions').filter((label) => typeof input.functionQuery !== 'string'
+          || label.toLowerCase().includes(input.functionQuery.toLowerCase())), input.afterFunction);
+        return response({ kind: 'project-create-options', contexts: options.items, functions: functions.items,
+          responsibilities: admin.labels('responsibilities').slice(0, 30), moreContexts: options.hasMore, moreFunctions: functions.hasMore,
+          nextContext: options.next, nextFunction: functions.next });
       }
       case 'projects/create': {
         if (!writeKey || typeof input.name !== 'string' || !input.name.trim() || input.name.trim().length > 200) {
@@ -553,12 +563,12 @@ export function createFrontendPreview() {
       }
       case 'tasks/assignments/contexts': {
         const items = contexts().filter((entry) => match([entry.customer, entry.suite, entry.tool].join(' ')));
-        return response({ kind: 'task-contexts', items: items.slice(0, 30), hasMore: items.length > 30,
+        return response({ kind: 'task-contexts', ...catalogPage(items, input.after),
           functions: admin.labels('functions').slice(0, 30), responsibilities: admin.labels('responsibilities').slice(0, 30) });
       }
       case 'tasks/assignments/options': case 'tasks/assignments/project-options': case 'tasks/assignments/main-options': case 'tasks/assignments/standalone-options': return response({ kind: 'task-assignees',
-        id: path.endsWith('standalone-options') ? null : id, revision: path.endsWith('/options') ? revision : null, context: input.context ?? context, hasMore: false,
-        items: roster('managers').filter((person) => match(person.name)).map((person) => ({ key: tokenFor(person.id), name: person.name, role: 'Implementor', lead: 'Aditi Shah', manager: 'Aditi Shah' })) });
+        id: path.endsWith('standalone-options') ? null : id, revision: path.endsWith('/options') ? revision : null, context: input.context ?? context,
+        ...catalogPage(roster('managers').filter((person) => match(person.name)).map((person) => ({ key: tokenFor(person.id), name: person.name, role: 'Implementor', lead: 'Aditi Shah', manager: 'Aditi Shah' })), input.after) });
       case 'tasks/assignments/create': case 'tasks/assignments/standalone-create': {
         const standalone = path.endsWith('standalone-create');
         if (!standalone && !project) return missing('project-not-found');

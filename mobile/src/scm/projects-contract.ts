@@ -1,4 +1,5 @@
 import { decodeContactAccess, type ContactAccess } from './account-contract.ts';
+import { isCatalogCursor } from './catalog-cursor.ts';
 import { decodeTaskContext, type TaskContext } from './tasks-contract.ts';
 
 export type Project = {
@@ -14,7 +15,7 @@ export type Project = {
 };
 export type ProjectPage = { items: Project[]; next: number | null };
 export type ProjectDraft = { name: string; function: string; responsibility: string; context: TaskContext; requestKey: string };
-export type Profile = { email: string; phone: string; location: string; site: string; department: string; subdepartment: string; contactAccess?: ContactAccess };
+export type Profile = { email: string; phone: string; location: string; site: string; department: string; subdepartment: string; branch?: string; contactAccess?: ContactAccess };
 export type ProjectRecord = { id: number; reference: string; date: string; status: string; format: string };
 export type ProjectRecordGroup = { items: ProjectRecord[]; hasMore: boolean; next?: number | null };
 export type ProjectRecords = { projectId: number; requirements: ProjectRecordGroup; understanding: ProjectRecordGroup; kickoff: ProjectRecordGroup };
@@ -81,11 +82,13 @@ function id(value: unknown): value is number {
 export function decodeProfile(value: unknown): Profile | null {
   const record = object(value);
   if (record?.kind !== 'profile') return null;
-  const { email, phone, location, site, department, subdepartment } = record;
+  const { email, phone, location, site, department, subdepartment, branch } = record;
   const contactAccess = decodeContactAccess(record.contactAccess);
   if (record.contactAccess !== undefined && !contactAccess) return null;
   return label(email) && label(phone) && label(location) && label(site) && label(department) && label(subdepartment)
-    ? { email, phone, location, site, department, subdepartment, ...(contactAccess ? { contactAccess } : {}) } : null;
+    && (branch === undefined || label(branch))
+    ? { email, phone, location, site, department, subdepartment, ...(branch === undefined ? {} : { branch }),
+      ...(contactAccess ? { contactAccess } : {}) } : null;
 }
 
 function project(value: unknown): Project | null {
@@ -106,12 +109,14 @@ export function decodeCreatedProject(value: unknown): Project | null {
   return body?.kind === 'project-created' ? project(body.item) : null;
 }
 
-export function decodeProjectCreateOptions(value: unknown) {
+export function decodeProjectCreateOptions(value: unknown, filters: { afterContext?: string; afterFunction?: string } = {}) {
   const body = object(value);
   if (body?.kind !== 'project-create-options' || typeof body.moreContexts !== 'boolean' || typeof body.moreFunctions !== 'boolean'
     || !Array.isArray(body.contexts) || body.contexts.length > 30 || !Array.isArray(body.functions) || body.functions.length > 30
     || (body.moreContexts && body.contexts.length !== 30) || (body.moreFunctions && body.functions.length !== 30)
-    || !Array.isArray(body.responsibilities) || !body.responsibilities.length || body.responsibilities.length > 30) return null;
+    || !Array.isArray(body.responsibilities) || !body.responsibilities.length || body.responsibilities.length > 30
+    || !isCatalogCursor(body.nextContext, body.moreContexts, filters.afterContext)
+    || !isCatalogCursor(body.nextFunction, body.moreFunctions, filters.afterFunction)) return null;
   const contexts: TaskContext[] = [];
   for (const raw of body.contexts as unknown[]) {
     const context = decodeTaskContext(raw);
@@ -126,7 +131,9 @@ export function decodeProjectCreateOptions(value: unknown) {
       choices.push(name);
     }
   }
-  return { contexts, functions, responsibilities, moreContexts: body.moreContexts, moreFunctions: body.moreFunctions };
+  return { contexts, functions, responsibilities, moreContexts: body.moreContexts, moreFunctions: body.moreFunctions,
+    ...(body.nextContext !== undefined ? { nextContext: body.nextContext } : {}),
+    ...(body.nextFunction !== undefined ? { nextFunction: body.nextFunction } : {}) };
 }
 
 export function decodeProjects(value: unknown): ProjectPage | null {

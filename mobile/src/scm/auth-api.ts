@@ -27,7 +27,7 @@ import { decodeAdminDetail, decodeAdminDiagnostic, decodeAdminFields, decodeAdmi
   decodeAdminSimulation, type AdminRole, type AdminSimulation, type AdminWrite } from './admin-contract.ts';
 import { decodeReportCatalog, decodeReportJob, decodeReportPage, type ReportQuery, type ReportRole } from './reports-contract.ts';
 
-export type AuthConfig = { url: URL; fixture: boolean };
+export type AuthConfig = { url: URL; fixture: boolean; sharedSignIn?: boolean; iosAuthUrl?: URL; lanHttp?: boolean };
 export type Grant = { sessionToken: string; expiresAt: number };
 type AuthResult = Exclude<AuthStep, { kind: 'authenticated' }> | { kind: 'authenticated'; grant: Grant; session: Extract<AuthStep, { kind: 'authenticated' }> };
 export type RecoveryResult =
@@ -38,18 +38,32 @@ export type RecoveryResult =
 
 const opaque = /^[A-Za-z0-9_-]{22,256}$/;
 const local = new Set(['127.0.0.1', 'localhost', '10.0.2.2', '[::1]']);
+const privateIpv4 = /^(?:10(?:\.\d{1,3}){3}|(?:192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2})$/;
+const iosAuthPath = '/api/mobile/auth/';
+const isJwt = (value: string) => value.length <= 8192 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value);
 
-export function resolveAuthConfig(value: string | undefined, allowFixture = false): AuthConfig | null {
+function resolveAuthUrl(value: string | undefined, allowFixture: boolean, path: string, allowLanHttp = false) {
   if (!value?.trim()) return null;
   try {
     const url = new URL(value.trim());
     if (!url.hostname || url.username || url.password || url.search || url.hash) return null;
     const fixture = allowFixture && url.protocol === 'http:' && local.has(url.hostname);
-    if (url.protocol !== 'https:' && !fixture) return null;
+    const lanHttp = allowLanHttp && url.protocol === 'http:' && privateIpv4.test(url.hostname) && !fixture;
+    if (url.protocol !== 'https:' && !fixture && !lanHttp) return null;
     url.pathname = url.pathname.replace(/\/+$/, '') + '/';
-    if (!url.pathname.endsWith('/mobile/v1/auth/')) return null;
-    return { url, fixture };
+    return url.pathname.endsWith(path) ? { url, fixture, ...(lanHttp ? { lanHttp: true } : {}) } : null;
   } catch { return null; }
+}
+
+export function resolveAuthConfig(value: string | undefined, allowFixture = false, sharedSignIn = false): AuthConfig | null {
+  const config = resolveAuthUrl(value, allowFixture, '/mobile/v1/auth/');
+  return config && sharedSignIn && !config.fixture ? { ...config, sharedSignIn: true } : config;
+}
+
+export function resolveIosAuthConfig(value: string | undefined, allowFixture = false, allowLanHttp = false): AuthConfig | null {
+  const config = resolveAuthUrl(value, allowFixture, iosAuthPath, allowLanHttp);
+  if (!config) return null;
+  return { ...config, url: new URL('../../../mobile/v1/auth/', config.url), iosAuthUrl: config.url };
 }
 
 export class AuthError extends Error {
@@ -81,6 +95,20 @@ function decodeResult(value: unknown): AuthResult {
   return { kind: 'authenticated', session: step, grant: { sessionToken: token, expiresAt: step.expiresAt } };
 }
 
+function decodeIosSession(item: Record<string, unknown>, expiresAt: number) {
+  const permissions = item.permissions;
+  if (!Array.isArray(permissions) || permissions.length > 400 || permissions.some((entry) => typeof entry !== 'string')) {
+    throw new AuthError('bad-response');
+  }
+  const session = decodeAuthStep({ kind: 'authenticated', expiresAt, identity: {
+    username: item.username, displayName: item.fullname, companyCode: item.companyCode, companyName: item.company,
+    role: item.role, designation: item.designation ?? '',
+    capabilities: permissions.filter((permission) => /^[a-z][a-z0-9_.:-]{0,95}$/.test(permission)),
+  } });
+  if (session?.kind !== 'authenticated') throw new AuthError('bad-response');
+  return session;
+}
+
 function decodeRecovery(value: unknown): RecoveryResult {
   const item = jsonObject(value);
   if (item.kind === 'password-changed') return { kind: item.kind };
@@ -97,7 +125,8 @@ function decodeRecovery(value: unknown): RecoveryResult {
 export function restoreGrant(value: string, endpoint: string, now = Date.now()): Grant | null {
   try {
     const record = jsonObject(JSON.parse(value));
-    if (record.endpoint !== endpoint || typeof record.sessionToken !== 'string' || !opaque.test(record.sessionToken)
+    const validToken = endpoint.endsWith(iosAuthPath) ? isJwt : (token: string) => opaque.test(token);
+    if (record.endpoint !== endpoint || typeof record.sessionToken !== 'string' || !validToken(record.sessionToken)
         || typeof record.expiresAt !== 'number' || !Number.isSafeInteger(record.expiresAt) || record.expiresAt <= now) return null;
     return { sessionToken: record.sessionToken, expiresAt: record.expiresAt };
   } catch { return null; }
@@ -134,7 +163,9 @@ function accountResponse(value: unknown) {
 
 export function createAuthClient(config: AuthConfig, send: Requester = fetch, timeoutMs = 9000) {
   async function request(path: string, body: object | undefined, signal?: AbortSignal, token?: string) {
-    const url = new URL(path, config.url);
+    const useSharedSignIn = path === 'sign-in' && config.sharedSignIn && !config.fixture && config.url.protocol === 'https:';
+    const iosRoute = config.iosAuthUrl ? (path === 'sign-in' ? 'login' : path === 'session' ? 'me' : null) : null;
+    const url = iosRoute ? new URL(iosRoute, config.iosAuthUrl) : new URL(useSharedSignIn ? '../../../login/loginNew' : path, config.url);
     const missingReason = ['projects/detail', 'projects/records', 'projects/records/detail', 'projects/records/review', 'projects/records/page',
       'projects/documents/options', 'projects/kickoff/options', 'projects/tasks', 'projects/favorite',
       'tasks/assignments/project-options', 'tasks/assignments/create', 'tasks/assignments/create-daywise-batch',
@@ -167,6 +198,7 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       });
       if (response.url !== url.href) throw new AuthError('bad-response');
       if (token && response.status === 401) throw new AuthError('expired');
+      if (iosRoute === 'login' && response.status === 401) return { kind: 'rejected', reason: 'invalid-credentials' };
       if (response.status >= 500 || (response.status === 404 && !missingReason)) throw new AuthError('unavailable');
       if (response.status === 403 && token && path !== 'sign-out') throw new AuthError('forbidden');
       if (path === 'sign-out') {
@@ -253,6 +285,10 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
     } catch (error) {
       throw error instanceof AuthError ? error : new AuthError('transport');
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); }
+  }
+  async function iosProfile(grant: Grant, signal?: AbortSignal) {
+    if (grant.expiresAt <= Date.now() || !isJwt(grant.sessionToken)) throw new AuthError('expired');
+    return jsonObject(await request('session', undefined, signal, grant.sessionToken));
   }
   return {
     reportCatalog: async (grant: Grant, previewRole?: ReportRole, signal?: AbortSignal) => {
@@ -527,10 +563,25 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       if (!data) throw new AuthError('bad-response');
       return data;
     },
-    signIn: async (details: { companyCode: string; username: string; password: string }, signal?: AbortSignal) => decodeResult(await request('sign-in', details, signal)),
+    signIn: async (details: { companyCode: string; username: string; password: string }, signal?: AbortSignal): Promise<AuthResult> => {
+      if (!config.iosAuthUrl) return decodeResult(await request('sign-in', details, signal));
+      const account = { ...details, companyCode: details.companyCode.trim().toLowerCase() };
+      const item = jsonObject(await request('sign-in', account, signal));
+      if (item.kind === 'rejected') return decodeResult(item);
+      if (item.mfaRequired === true) return { kind: 'rejected', reason: 'account-unavailable' };
+      const { token, tokenType, expiresIn } = item;
+      if (item.mfaRequired !== false || tokenType !== 'Bearer' || typeof token !== 'string' || !isJwt(token)
+        || typeof expiresIn !== 'number' || !Number.isSafeInteger(expiresIn) || expiresIn <= 0) throw new AuthError('bad-response');
+      const expiresAt = Date.now() + expiresIn;
+      const session = decodeIosSession(item, expiresAt);
+      if (session.identity.username.toLowerCase() !== account.username.toLowerCase()
+        || session.identity.companyCode.toLowerCase() !== account.companyCode) throw new AuthError('bad-response');
+      return { kind: 'authenticated', session, grant: { sessionToken: token, expiresAt } };
+    },
     verify: async (challengeId: string, code: string, signal?: AbortSignal) => decodeResult(await request('challenge/verify', { challengeId, code }, signal)),
     resend: async (challengeId: string, signal?: AbortSignal) => decodeResult(await request('challenge/resend', { challengeId }, signal)),
     session: async (grant: Grant, signal?: AbortSignal) => {
+      if (config.iosAuthUrl) return decodeIosSession(await iosProfile(grant, signal), grant.expiresAt);
       const step = decodeAuthStep(await request('session', undefined, signal, grant.sessionToken));
       if (step?.kind !== 'authenticated') throw new AuthError('bad-response');
       return step;
@@ -541,6 +592,13 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       return data;
     },
     profile: async (grant: Grant, signal?: AbortSignal) => {
+      if (config.iosAuthUrl) {
+        const item = await iosProfile(grant, signal);
+        const data = decodeProfile({ kind: 'profile', branch: item.branch ?? '', department: item.department ?? '',
+          email: '', phone: '', location: '', site: '', subdepartment: '' });
+        if (!data) throw new AuthError('bad-response');
+        return data;
+      }
       const data = decodeProfile(await request('profile', undefined, signal, grant.sessionToken));
       if (!data) throw new AuthError('bad-response');
       return data;
@@ -711,19 +769,19 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       if (!data || (before !== undefined && data.items.some((task) => task.id >= before))) throw new AuthError('bad-response');
       return data;
     },
-    assignees: async (grant: Grant, id: number, project: boolean, query?: string, signal?: AbortSignal) => {
+    assignees: async (grant: Grant, id: number, project: boolean, query?: string, signal?: AbortSignal, after?: string) => {
       const path = project ? 'tasks/assignments/project-options' : 'tasks/assignments/options';
-      const data = decodeTaskAssignees(await request(path, { id, query }, signal, grant.sessionToken));
+      const data = decodeTaskAssignees(await request(path, { id, query, after }, signal, grant.sessionToken), after);
       if (!data || data.id !== id || (data.revision === null) !== project) throw new AuthError('bad-response');
       return data;
     },
-    taskContexts: async (grant: Grant, query?: string, signal?: AbortSignal) => {
-      const data = decodeTaskContexts(await request('tasks/assignments/contexts', { query }, signal, grant.sessionToken));
+    taskContexts: async (grant: Grant, query?: string, signal?: AbortSignal, after?: string) => {
+      const data = decodeTaskContexts(await request('tasks/assignments/contexts', { query, after }, signal, grant.sessionToken), after);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
-    standaloneAssignees: async (grant: Grant, context: TaskContext, query?: string, signal?: AbortSignal) => {
-      const data = decodeTaskAssignees(await request('tasks/assignments/standalone-options', { context, query }, signal, grant.sessionToken));
+    standaloneAssignees: async (grant: Grant, context: TaskContext, query?: string, signal?: AbortSignal, after?: string) => {
+      const data = decodeTaskAssignees(await request('tasks/assignments/standalone-options', { context, query, after }, signal, grant.sessionToken), after);
       if (!data || data.id !== null || data.revision !== null || data.context?.customer !== context.customer
           || data.context.suite !== context.suite || data.context.tool !== context.tool) throw new AuthError('bad-response');
       return data;
@@ -736,8 +794,8 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       if (data.kind !== 'task-created' || data.projectId !== (project ? target : null) || !validTaskId(taskId)) throw new AuthError('bad-response');
       return taskId;
     },
-    mainTaskAssignees: async (grant: Grant, id: number, classification: { function: string; responsibility: string }, query?: string, signal?: AbortSignal) => {
-      const data = decodeTaskAssignees(await request('tasks/assignments/main-options', { id, ...classification, query }, signal, grant.sessionToken));
+    mainTaskAssignees: async (grant: Grant, id: number, classification: { function: string; responsibility: string }, query?: string, signal?: AbortSignal, after?: string) => {
+      const data = decodeTaskAssignees(await request('tasks/assignments/main-options', { id, ...classification, query, after }, signal, grant.sessionToken), after);
       if (!data || data.id !== id || data.revision !== null) throw new AuthError('bad-response');
       return data;
     },
@@ -795,9 +853,12 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       if (!attachments) throw new AuthError('bad-response');
       return attachments;
     },
-    signOut: async (grant: Grant, signal?: AbortSignal) => { await request('sign-out', {}, signal, grant.sessionToken); },
-    projectCreateOptions: async (grant: Grant, filters: { query?: string; functionQuery?: string }, signal?: AbortSignal) => {
-      const data = decodeProjectCreateOptions(await request('projects/create-options', filters, signal, grant.sessionToken));
+    signOut: async (grant: Grant, signal?: AbortSignal) => {
+      // The iPhone auth API currently supports device sign-out by discarding the token.
+      if (!config.iosAuthUrl) await request('sign-out', {}, signal, grant.sessionToken);
+    },
+    projectCreateOptions: async (grant: Grant, filters: { query?: string; functionQuery?: string; afterContext?: string; afterFunction?: string }, signal?: AbortSignal) => {
+      const data = decodeProjectCreateOptions(await request('projects/create-options', filters, signal, grant.sessionToken), filters);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
