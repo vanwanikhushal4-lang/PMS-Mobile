@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/tasks/{{taskId}}/date-request"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "startDate": "2026-12-05",
+      "endDate": "2026-12-10",
+      "reason": "Waiting on test data"
+    }
+order: 12000

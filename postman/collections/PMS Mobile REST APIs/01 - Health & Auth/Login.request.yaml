@@ -1,0 +1,29 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "companyCode": "vspl",
+      "username": "10473",
+      "password": "Velox@123"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      if (pm.response.code === 200) {
+          const data = pm.response.json();
+          if (data.token) {
+              pm.collectionVariables.set('token', data.token);
+          }
+          if (data.challengeToken) {
+              pm.collectionVariables.set('challengeToken', data.challengeToken);
+          }
+      }
+    language: text/javascript
+order: 2000

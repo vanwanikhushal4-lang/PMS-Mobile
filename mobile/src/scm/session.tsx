@@ -13,7 +13,7 @@ const Session = createContext<{
 } | null>(null);
 const key = 'scm.mobile.session.v1';
 const vault = Platform.OS !== 'web' && authConfig?.url.protocol === 'https:' && authConfig.fixture === false;
-const sessionEndpoint = (authConfig?.iosAuthUrl ?? authConfig?.url)?.href;
+const sessionEndpoint = (authConfig?.mobileApiUrl ? new URL('auth/', authConfig.mobileApiUrl) : authConfig?.iosAuthUrl ?? authConfig?.url)?.href;
 
 export function SessionProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<State>({ kind: 'starting' });

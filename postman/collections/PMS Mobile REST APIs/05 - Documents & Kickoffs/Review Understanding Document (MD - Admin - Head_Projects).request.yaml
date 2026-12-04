@@ -1,0 +1,14 @@
+$kind: http-request
+name: Review Understanding Document (MD / Admin / Head_Projects)
+url: "{{baseUrl}}/api/mobile/documents/understandings/{{udDocId}}/review"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "decision": "reject",
+      "reason": "Missing architecture section"
+    }
+order: 8000

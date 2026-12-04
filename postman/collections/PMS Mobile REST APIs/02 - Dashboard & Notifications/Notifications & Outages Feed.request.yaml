@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/notifications"
+method: GET
+queryParams:
+  - key: limit
+    value: "20"
+    disabled: true
+order: 2000

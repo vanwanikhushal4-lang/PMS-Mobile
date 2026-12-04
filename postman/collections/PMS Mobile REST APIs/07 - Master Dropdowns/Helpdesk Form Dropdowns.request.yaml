@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/masters/helpdesk-options"
+method: GET
+queryParams:
+  - key: category
+    value: IT Support
+    disabled: true
+  - key: subCategory1
+    value: Network
+    disabled: true
+order: 2000

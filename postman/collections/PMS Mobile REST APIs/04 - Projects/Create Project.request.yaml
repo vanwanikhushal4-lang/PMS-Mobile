@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/projects"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "projectName": "PMS Mobile App",
+      "customerName": "Velox Solutions",
+      "functionName": "DEVELOPMENT",
+      "responsibility": "Developer",
+      "productSuit": "SecureIT",
+      "productTool": "PMS"
+    }
+order: 3000

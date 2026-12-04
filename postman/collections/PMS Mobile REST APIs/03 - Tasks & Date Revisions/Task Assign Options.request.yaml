@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/tasks/assign-options"
+method: GET
+queryParams:
+  - key: q
+    value: Khushal
+    disabled: true
+order: 4000

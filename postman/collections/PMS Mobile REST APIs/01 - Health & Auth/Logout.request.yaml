@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/auth/logout"
+method: POST
+order: 5000

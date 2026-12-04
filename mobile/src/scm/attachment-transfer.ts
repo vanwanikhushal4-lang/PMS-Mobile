@@ -6,6 +6,7 @@ import type { Attachment, AttachmentTarget } from './attachments-contract';
 import { AuthError, submissionKey, type Grant } from './auth-api';
 import { authConfig, frontendPreview } from './auth-config';
 import { preview } from './frontend-preview';
+import { mobileDocumentSlot } from './mobile-api-docs-helpdesk';
 
 const retention = 86_400_000;
 
@@ -17,7 +18,60 @@ export async function openAttachment(target: AttachmentTarget, asset: Attachment
     if (!file) throw new AuthError('not-found');
     return openPickedFile(file, asset, signal, onProgress, onReady);
   }
+  if (authConfig.mobileApiUrl && (target.scope === 'requirement' || target.scope === 'understanding')) {
+    const baseSegment = target.scope === 'requirement' ? 'requirements' : 'understandings';
+    const slot = mobileDocumentSlot(target.scope, asset.kind);
+    const endpoint = new URL(`documents/${baseSegment}/${target.recordId}/files/${slot}`, authConfig.mobileApiUrl);
+    return openMobileFile(endpoint, asset, grant, signal, onProgress, onReady);
+  }
   return openGeneratedFile('projects/attachments/download', { ...target, kind: asset.kind }, asset, grant, signal, onProgress, onReady);
+}
+
+async function openMobileFile(endpoint: URL, asset: FilePresentation, grant: Grant, signal: AbortSignal,
+                              onProgress: (percent: number | null) => void, onReady: () => void) {
+  const connection = new AbortController();
+  const stop = () => connection.abort();
+  signal.addEventListener('abort', stop, { once: true });
+  if (signal.aborted) stop();
+  let timer = setTimeout(stop, 15_000);
+  const waitForData = () => {
+    clearTimeout(timer);
+    timer = setTimeout(stop, 30_000);
+  };
+  try {
+    const response = await fetch(endpoint.href, {
+      method: 'GET', credentials: 'omit', redirect: 'error', signal: connection.signal,
+      headers: { Accept: '*/*', Authorization: 'Bearer ' + grant.sessionToken },
+    });
+    if (response.url !== endpoint.href) throw new AuthError('bad-response');
+    if (response.status === 401) throw new AuthError('expired');
+    if (response.status === 403) throw new AuthError('forbidden');
+    if (response.status === 404) throw new AuthError('not-found');
+    if (!response.ok) throw new AuthError('unavailable');
+    waitForData();
+    if (Platform.OS === 'web') {
+      const blob = await response.blob();
+      if (connection.signal.aborted) throw new AuthError('transport');
+      onReady();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = asset.name;
+      document.body.appendChild(anchor);
+      try { anchor.click(); } finally { anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 30_000); }
+    } else {
+      await stageAndOpen(response.body, asset, null, connection.signal, waitForData, onProgress, () => {
+        clearTimeout(timer);
+        onReady();
+      });
+    }
+  } catch (error) {
+    throw error instanceof AuthError ? error : new AuthError(connection.signal.aborted ? 'transport' : 'unavailable');
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+    stop();
+  }
 }
 
 type FilePresentation = Pick<Attachment, 'name' | 'mimeType'>;

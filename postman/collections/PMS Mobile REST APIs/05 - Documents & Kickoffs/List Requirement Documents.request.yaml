@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/documents/requirements"
+method: GET
+queryParams:
+  - key: status
+    value: RD Pending For Approval
+    disabled: true
+order: 1000

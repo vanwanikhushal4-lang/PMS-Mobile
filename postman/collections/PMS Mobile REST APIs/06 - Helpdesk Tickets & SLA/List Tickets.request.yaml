@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/tickets"
+method: GET
+queryParams:
+  - key: status
+    value: New
+    disabled: true
+order: 1000

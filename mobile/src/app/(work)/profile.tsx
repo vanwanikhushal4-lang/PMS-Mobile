@@ -1,15 +1,17 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { ContactChannel } from '../../scm/account-contract';
 import { canOpenAdmin } from '../../scm/admin-contract';
 import { AuthError } from '../../scm/auth-api';
-import { authClient } from '../../scm/auth-config';
+import { authClient, authConfig } from '../../scm/auth-config';
 import type { Identity } from '../../scm/auth-contract';
+import { canOpenHelpdesk } from '../../scm/helpdesk-contract';
 import type { Profile as ProfileRecord } from '../../scm/projects-contract';
 import { canOpenReports } from '../../scm/reports-contract';
 import { useSession } from '../../scm/session';
 import { useProtectedRead } from '../../scm/protected-read';
-import { FormMessage, Phase, TextAction } from '../../ui/Access';
+import { hasServiceTab } from '../../scm/workspace-contract';
+import { Field, FormMessage, Phase, TextAction } from '../../ui/Access';
 import { AccountActivityPanel, ContactEditor, LoginHistory } from '../../ui/AccountAccess';
 import { AppearanceSwitch } from '../../ui/AppearanceSwitch';
 import { WorkspaceHeading } from '../../ui/Brand';
@@ -34,11 +36,11 @@ const readProfile: NonNullable<typeof authClient>['profile'] = (grant, signal) =
 
 function Profile({ identity }: { identity: Identity }) {
   const type = useTypography();
-  const { signOut } = useSession();
+  const { state, expire, signOut } = useSession();
   const { result, lastReady, reload } = useProtectedRead(readProfile);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [panel, setPanel] = useState<'profile' | 'history' | 'activity' | ContactChannel>('profile');
+  const [panel, setPanel] = useState<'profile' | 'history' | 'activity' | 'password' | ContactChannel>('profile');
   const [updatedContact, setUpdatedContact] = useState<ProfileRecord | null>(null);
   const [feedback, setFeedback] = useState('');
   const close = () => setPanel('profile');
@@ -68,6 +70,12 @@ function Profile({ identity }: { identity: Identity }) {
   if (panel === 'history' && canSeeHistory) return <LoginHistory close={close} />;
   if (panel === 'activity' && canSeeActivity) return <AccountActivityPanel close={close}
     canReactivate={identity.capabilities.includes('account.reactivate')} />;
+  if (panel === 'password' && authConfig?.mobileApiUrl && state.kind === 'active') {
+    return <PasswordEditor grant={state.grant} expire={expire} close={close} onSaved={() => {
+      setFeedback('Password updated.');
+      close();
+    }} />;
+  }
   if ((panel === 'email' || panel === 'phone') && access?.channels.includes(panel)) {
     return <ContactEditor channel={panel} revision={access.revision} close={() => { setUpdatedContact(null); reload(); close(); }} updated={(profile) => {
       setUpdatedContact(profile); reload(); setFeedback(panel === 'email' ? 'Work email updated.' : 'Phone number updated.'); close();
@@ -75,6 +83,8 @@ function Profile({ identity }: { identity: Identity }) {
   }
   return <>
     <AppearanceSwitch />
+    {authConfig?.mobileApiUrl && canOpenHelpdesk(identity.capabilities) && !hasServiceTab(identity.role)
+      ? <Action label="Helpdesk" testID="open-helpdesk" secondary onPress={() => router.push('/helpdesk')} /> : null}
     {canOpenReports(identity.capabilities) ? <Action label="Reports" testID="open-reports" secondary
       onPress={() => router.push('/reports')} /> : null}
     {canOpenAdmin(identity.capabilities) ? <Action label="Administration" testID="open-administration" secondary
@@ -91,6 +101,8 @@ function Profile({ identity }: { identity: Identity }) {
       {access?.channels.includes('email') ? <TextAction label="Change work email" testID="profile-change-email" onPress={() => { setFeedback(''); setPanel('email'); }} /> : null}
       {access?.channels.includes('phone') ? <TextAction label="Change phone number" testID="profile-change-phone" onPress={() => { setFeedback(''); setPanel('phone'); }} /> : null}
     </Phase> : null}
+    {authConfig?.mobileApiUrl ? <Action label="Change password" testID="profile-change-password" secondary
+      onPress={() => { setFeedback(''); setPanel('password'); }} /> : null}
     {result.kind === 'loading' && !contact ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading work and contact details…</Text> : null}
     {result.kind === 'error' ? <>
       <FormMessage message="Couldn’t load your work and contact details." />
@@ -101,6 +113,54 @@ function Profile({ identity }: { identity: Identity }) {
     {message ? <FormMessage message={message} /> : null}
     <Action label={busy ? 'Signing out…' : 'Sign out'} icon="exit" secondary testID="workspace-sign-out" busy={busy} onPress={() => void exit()} />
   </>;
+}
+
+function PasswordEditor({ grant, expire, close, onSaved }: {
+  grant: { sessionToken: string; expiresAt: number }; expire: (token: string) => void; close: () => void; onSaved: () => void;
+}) {
+  const type = useTypography();
+  const [oldPassword, setOldPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const flight = useRef<AbortController | null>(null);
+  useFocusEffect(useCallback(() => () => { flight.current?.abort(); flight.current = null; }, []));
+
+  async function save() {
+    if (!authClient || busy || flight.current) return;
+    if (!oldPassword || newPassword.length < 6 || newPassword !== confirmPassword) {
+      setError(!oldPassword ? 'Enter your current password.' : newPassword.length < 6
+        ? 'Enter a new password of at least 6 characters.' : 'New passwords must match.');
+      return;
+    }
+    const request = new AbortController();
+    flight.current = request;
+    setBusy(true);
+    setError('');
+    try {
+      await authClient.changePassword(grant, { oldPassword, newPassword, confirmPassword }, request.signal);
+      if (!request.signal.aborted) onSaved();
+    } catch (failure) {
+      if (request.signal.aborted) return;
+      const code = failure instanceof AuthError ? failure.code : undefined;
+      if (code === 'expired') expire(grant.sessionToken);
+      else if (code === 'invalid-contact') setError('Current password is incorrect.');
+      else setError('Couldn’t update your password. Check the requirements and try again.');
+    } finally {
+      if (flight.current === request) { flight.current = null; setBusy(false); }
+    }
+  }
+
+  return <Phase>
+    <Text accessibilityRole="header" style={type.body}>Change password</Text>
+    <Field label="Current password" value={oldPassword} onChangeText={setOldPassword} secret editable={!busy} testID="profile-old-password" />
+    <Field label="New password" value={newPassword} onChangeText={setNewPassword} secret editable={!busy} testID="profile-new-password" />
+    <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} secret editable={!busy} testID="profile-confirm-password" />
+    {error ? <FormMessage message={error} /> : null}
+    <Action label={busy ? 'Updating…' : 'Update password'} busy={busy} onPress={() => void save()} testID="profile-password-submit" />
+    <TextAction label="Cancel" disabled={busy} onPress={close} />
+  </Phase>;
 }
 
 const styles = StyleSheet.create({ content: { gap: 18, marginTop: 20 } });

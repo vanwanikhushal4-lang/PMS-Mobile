@@ -1,0 +1,5 @@
+$kind: http-request
+name: Get Current User (/me)
+url: "{{baseUrl}}/api/mobile/auth/me"
+method: GET
+order: 4000
