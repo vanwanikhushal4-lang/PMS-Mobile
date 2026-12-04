@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/tickets"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "subject": "VPN login error",
+      "description": "Unable to connect after password reset",
+      "category": "IT Support",
+      "subCategory1": "Network",
+      "subCategory2": "VPN",
+      "priority": "High",
+      "severity": "Medium",
+      "branch": "Vashi",
+      "department": "SOFTWARE DEVELOPMENT"
+    }
+order: 5000

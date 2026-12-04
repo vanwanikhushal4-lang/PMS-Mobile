@@ -82,6 +82,8 @@ export default function SignInScreen() {
     }
   }
 
+  const mobileApi = !!authConfig?.mobileApiUrl;
+
   function submit() {
     const client = authClient;
     if (!client) return;
@@ -89,8 +91,12 @@ export default function SignInScreen() {
     if ((stage.kind === 'account' || stage.kind === 'recover') && (!account.companyCode || !account.username || (stage.kind === 'account' && !password))) {
       setMessage(stage.kind === 'account' ? 'Enter your company code, username and password' : 'Enter your company code and username'); return;
     }
-    if ((stage.kind === 'mfa' || stage.kind === 'recover-code') && !/^\d{6}$/.test(code)) { setMessage('Enter the six-digit code'); return; }
-    if (stage.kind === 'reset' && password.length < 12) { setMessage(failure('password-policy')); return; }
+    if ((stage.kind === 'mfa' || stage.kind === 'recover-code' || (stage.kind === 'reset' && mobileApi)) && !/^\d{6}$/.test(code)) {
+      setMessage('Enter the six-digit code'); return;
+    }
+    if (stage.kind === 'reset' && password.length < (mobileApi ? 6 : 12)) {
+      setMessage(mobileApi ? 'Enter a new password of at least 6 characters' : failure('password-policy')); return;
+    }
     if (stage.kind === 'reset' && password !== confirm) { setMessage('Enter the same new password twice'); return; }
     Keyboard.dismiss();
     void run(async (signal) => {
@@ -104,11 +110,13 @@ export default function SignInScreen() {
       if (stage.kind === 'reset-done') return;
       const result = stage.kind === 'recover' ? await client.startRecovery({ ...account, channel }, signal)
         : stage.kind === 'recover-code' ? await client.verifyRecovery(stage.id, code, signal)
+        : stage.kind === 'reset' && mobileApi ? await client.resetMobilePassword({ ...account, otp: code, newPassword: password, confirmPassword: confirm }, signal)
         : 'grant' in stage ? await client.completeRecovery(stage.grant, password, signal) : null;
       if (signal.aborted || !result) return;
       if (result.kind === 'rejected') { if (result.reason === 'expired') move({ kind: 'recover' }); setMessage(failure(result.reason)); }
-      else if (stage.kind === 'recover' && result.kind === 'recovery-sent') move({ kind: 'recover-code', id: result.challengeId, expiresAt: result.expiresAt });
-      else if (stage.kind === 'recover-code' && result.kind === 'recovery-verified') move({ kind: 'reset', grant: result.resetGrant, expiresAt: result.expiresAt });
+      else if (stage.kind === 'recover' && result.kind === 'recovery-sent') {
+        move(mobileApi ? { kind: 'reset', grant: result.challengeId, expiresAt: result.expiresAt } : { kind: 'recover-code', id: result.challengeId, expiresAt: result.expiresAt });
+      } else if (stage.kind === 'recover-code' && result.kind === 'recovery-verified') move({ kind: 'reset', grant: result.resetGrant, expiresAt: result.expiresAt });
       else if (stage.kind === 'reset' && result.kind === 'password-changed') move({ kind: 'reset-done' });
       else throw new AuthError('bad-response');
     });
@@ -137,9 +145,9 @@ export default function SignInScreen() {
     hint = stage.pending.kind === 'enrollment' ? 'Scan the code or enter the setup key in your authenticator, then verify with the code it generates'
       : stage.pending.method === 'sms' ? `Enter the code sent by text${stage.pending.maskedDestination ? ` to ${stage.pending.maskedDestination}` : ''}`
       : 'Enter the current code from your authenticator app';
-  } else if (stage.kind === 'recover') hint = 'Choose where to receive a recovery code';
+  } else if (stage.kind === 'recover') hint = mobileApi ? 'Enter your company code and username to request a reset OTP' : 'Choose where to receive a recovery code';
   else if (stage.kind === 'recover-code') hint = `If the account supports ${channel === 'sms' ? 'text recovery' : 'email recovery'}, a code was sent`;
-  else if (stage.kind === 'reset') hint = 'Choose a new password with at least 12 characters';
+  else if (stage.kind === 'reset') hint = mobileApi ? 'Enter the OTP sent to your account and choose a new password' : 'Choose a new password with at least 12 characters';
   else if (stage.kind === 'reset-done') hint = 'Sign in again with your new password';
   const action = { account: 'Continue', mfa: 'Verify code', recover: 'Send recovery code', 'recover-code': 'Verify code', reset: 'Change password', 'reset-done': 'Back to sign in' }[stage.kind];
 
@@ -159,12 +167,12 @@ export default function SignInScreen() {
         <Field label="Username" testID="auth-username" value={username} onChangeText={setUsername} editable={!busy} autoComplete="username" maxLength={128} />
         {stage.kind === 'account' && <Field label="Password" testID="auth-password" value={password} onChangeText={setPassword} editable={!busy} autoComplete="current-password" secret maxLength={512} onSubmitEditing={submit} />}
       </View>}
-      {stage.kind === 'recover' && <View style={styles.channel} accessibilityRole="radiogroup">
+      {stage.kind === 'recover' && !mobileApi && <View style={styles.channel} accessibilityRole="radiogroup">
         {(['email', 'sms'] as const).map((option) => <Text key={option} accessibilityRole="radio" accessibilityState={{ checked: channel === option, disabled: busy }}
           onPress={busy ? undefined : () => setChannel(option)} style={[styles.option, channel === option && styles.selected]}>{option === 'email' ? 'Email' : 'Text message'}</Text>)}
       </View>}
       {stage.kind === 'mfa' && stage.pending.kind === 'enrollment' && <SetupCode uri={stage.pending.setupUri} />}
-      {(stage.kind === 'mfa' || stage.kind === 'recover-code') && <Field label="Six-digit code" testID="auth-code" value={code} maxLength={6}
+      {(stage.kind === 'mfa' || stage.kind === 'recover-code' || (stage.kind === 'reset' && mobileApi)) && <Field label="Six-digit code" testID="auth-code" value={code} maxLength={6}
         onChangeText={(value) => setCode(value.replace(/\D/g, ''))} editable={!busy} keyboardType="number-pad" autoComplete="one-time-code" onSubmitEditing={submit} />}
       {stage.kind === 'reset' && <View style={styles.group}>
         <Field label="New password" testID="auth-new-password" value={password} onChangeText={setPassword} editable={!busy} autoComplete="new-password" secret maxLength={512} />

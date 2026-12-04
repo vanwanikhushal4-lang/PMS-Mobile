@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/documents/kickoffs"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "projectHead": "Kuldip Pawar",
+      "salesManager": "Pinki Vulo",
+      "productionManager": "Manish Khedekar",
+      "date": "2026-12-05 11:00",
+      "typesMeeting": "Online",
+      "typesOfRooms": "Conference",
+      "roomCapacity": "10",
+      "personInMeeting": "Khushal, Kuldip",
+      "poNumber": "PO-4",
+      "udNumber": "UD-2",
+      "generatedLink": "https://meet.example.com/kickoff"
+    }
+order: 12000

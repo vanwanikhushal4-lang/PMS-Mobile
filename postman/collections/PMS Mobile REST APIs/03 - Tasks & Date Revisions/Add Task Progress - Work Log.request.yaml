@@ -1,0 +1,13 @@
+$kind: http-request
+name: Add Task Progress / Work Log
+url: "{{baseUrl}}/api/mobile/tasks/{{taskId}}/progress"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "note": "Checked API integration"
+    }
+order: 8000

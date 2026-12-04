@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/tickets/{{ticketId}}/close"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reason": "Confirmed issue is resolved"
+    }
+order: 9000

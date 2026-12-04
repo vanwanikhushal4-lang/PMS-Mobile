@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { Animated, Easing, Text, useWindowDimensions, View } from 'react-native';
 import { AuthError, type Grant } from '../../scm/auth-api';
-import { authClient } from '../../scm/auth-config';
+import { authClient, authConfig } from '../../scm/auth-config';
 import { isManagingDirector, readMdHome, type HomeReadout } from '../../scm/md-home';
 import { canOpenOrders } from '../../scm/orders-contract';
 import { useProtectedRead } from '../../scm/protected-read';
@@ -46,8 +46,10 @@ function Dashboard({ capabilities }: { capabilities: readonly string[] }) {
   const { mode } = useAppAppearance();
   const { width } = useWindowDimensions();
   const heroArrival = useArrival(30, 22);
-  const read = useCallback((grant: Grant, signal: AbortSignal) => authClient
-    ? readMdHome(authClient, grant, capabilities, signal) : Promise.reject(new AuthError('unavailable')), [capabilities]);
+  const read = useCallback((grant: Grant, signal: AbortSignal) => {
+    if (!authClient) return Promise.reject(new AuthError('unavailable'));
+    return authConfig?.mobileApiUrl ? authClient.mdDashboard(grant, capabilities, signal) : readMdHome(authClient, grant, capabilities, signal);
+  }, [capabilities]);
   const { result, lastReady, reload } = useProtectedRead(read);
   const data = result.kind === 'ready' ? result.data : result.kind === 'loading' ? lastReady : null;
   const canReviewRequirements = capabilities.includes('projects.requirement-review');

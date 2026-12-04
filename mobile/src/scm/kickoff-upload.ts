@@ -3,7 +3,7 @@ import { File } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
 import { Platform } from 'react-native';
 import { AuthError, type Grant } from './auth-api';
-import { authConfig, frontendPreview } from './auth-config';
+import { authClient, authConfig, frontendPreview } from './auth-config';
 import { preview } from './frontend-preview';
 import { decodeScheduledKickoff, kickoffMaxFile, validKickoffFilename, type KickoffDraft } from './kickoff-contract';
 
@@ -27,9 +27,14 @@ export function selectedFile(asset: DocumentPickerAsset) {
   } catch { throw new AuthError('invalid-kickoff-file'); }
 }
 
-export async function scheduleKickoff(grant: Grant, draft: KickoffDraft, agenda: DocumentPickerAsset,
-                                      plan: DocumentPickerAsset | null, signal: AbortSignal) {
+export async function scheduleKickoff(grant: Grant, draft: KickoffDraft, agenda: DocumentPickerAsset | null,
+                                      plan: DocumentPickerAsset | null, signal: AbortSignal,
+                                      refs?: { purchaseOrder: string; understanding: string }) {
   if (!authConfig) throw new AuthError('unavailable');
+  if (authConfig.mobileApiUrl && authClient && !frontendPreview) {
+    return authClient.scheduleKickoffJson(grant, draft, refs?.purchaseOrder ?? `PO-${draft.recordId}`, refs?.understanding ?? `UD-${draft.recordId}`, signal);
+  }
+  if (!agenda) throw new AuthError('invalid-kickoff-file');
   const endpoint = new URL('projects/kickoff/schedule', authConfig.url);
   const agendaFile = selectedFile(agenda);
   const planFile = plan ? selectedFile(plan) : null;

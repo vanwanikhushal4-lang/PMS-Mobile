@@ -1,0 +1,14 @@
+$kind: http-request
+name: Resolve / Hold / WIP Ticket
+url: "{{baseUrl}}/api/mobile/tickets/{{ticketId}}/resolve"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "status": "Resolved",
+      "solution": "Reset VPN profile and verified login"
+    }
+order: 8000

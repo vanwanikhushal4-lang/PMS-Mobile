@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/tasks/assigned-by-me"
+method: GET
+order: 2000

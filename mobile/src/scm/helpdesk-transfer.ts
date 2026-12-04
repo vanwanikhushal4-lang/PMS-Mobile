@@ -20,7 +20,7 @@ export async function saveDeskTicket(grant: Grant, draft: TicketCreate | TicketW
   const saved = asset && assetData ? {
     uri: asset.uri, name: asset.name, mimeType: /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(assetData.type) ? assetData.type : 'application/octet-stream',
   } : undefined;
-  if (!asset || !assetData || frontendPreview) {
+  if (!asset || !assetData || frontendPreview || authConfig.mobileApiUrl) {
     const picked = frontendPreview ? saved : undefined;
     return 'action' in draft ? authClient.deskWrite(grant, draft, role, signal, picked) : authClient.deskCreate(grant, draft, role, signal, picked);
   }

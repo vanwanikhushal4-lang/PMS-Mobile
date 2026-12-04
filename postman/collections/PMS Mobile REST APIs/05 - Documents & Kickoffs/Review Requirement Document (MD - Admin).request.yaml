@@ -1,0 +1,14 @@
+$kind: http-request
+name: Review Requirement Document (MD / Admin)
+url: "{{baseUrl}}/api/mobile/documents/requirements/{{reqDocId}}/review"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "decision": "approve",
+      "reason": "Required 1-255 chars when rejecting"
+    }
+order: 3000

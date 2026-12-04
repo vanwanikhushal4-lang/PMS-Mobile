@@ -3,7 +3,7 @@ import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Keyboard, Pressable, Text, View } from 'react-native';
 import { AuthError, submissionKey, type Grant } from '../../../../../scm/auth-api';
-import { authClient } from '../../../../../scm/auth-config';
+import { authClient, authConfig } from '../../../../../scm/auth-config';
 import { kickoffGroups, kickoffMaxFile, validKickoffFilename, validKickoffTime, type KickoffDraft, type KickoffGroup } from '../../../../../scm/kickoff-contract';
 import { scheduleKickoff } from '../../../../../scm/kickoff-upload';
 import { useProtectedRead } from '../../../../../scm/protected-read';
@@ -94,10 +94,10 @@ export default function KickoffScheduleScreen() {
     if (!validKickoffTime(stamp)) { setError('Enter a valid date and time in the shown format.'); return; }
     if (kickoffGroups.some((key) => people[key].length === 0)) { setError('Select at least one participant from each group.'); return; }
     if (mode === 1 && (!provider || !link.trim())) { setError('Select a video platform and enter the meeting link or credentials.'); return; }
-    if (!agenda) { setError('Choose the meeting agenda.'); return; }
+    if (!authConfig?.mobileApiUrl && !agenda) { setError('Choose the meeting agenda.'); return; }
     const base = { id, recordId, time: stamp, heads: people.heads.map(({ id }) => id), sales: people.sales.map(({ id }) => id), managers: people.managers.map(({ id }) => id) };
     const details = mode === 1 ? { mode: 'Virtual Mode' as const, provider, connection: link.trim() } : { mode: 'Physical Mode' as const, rooms };
-    const signature = JSON.stringify([base, details, agenda.uri, plan?.uri]);
+    const signature = JSON.stringify([base, details, agenda?.uri, plan?.uri]);
     if (receipt.current.signature !== signature) receipt.current = { signature, key: submissionKey() };
     const draft: KickoffDraft = { ...base, ...details, requestKey: receipt.current.key };
     const request = new AbortController();
@@ -107,7 +107,10 @@ export default function KickoffScheduleScreen() {
     setError('');
     Keyboard.dismiss();
     try {
-      const meetingId = await scheduleKickoff(grant, draft, agenda, plan, request.signal);
+      const meetingId = await scheduleKickoff(grant, draft, agenda, plan, request.signal, {
+        purchaseOrder: options.purchaseOrder,
+        understanding: options.understanding,
+      });
       if (!request.signal.aborted) router.replace({ pathname: '/projects/[id]/records/[scope]/[recordId]', params: { id, scope: 'kickoff', recordId: meetingId } });
     } catch (failure) {
       if (request.signal.aborted) return;

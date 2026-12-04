@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/projects/tasks?customer=Velox Solutions&productSuit=SecureIT&productTool=PMS"
+method: GET
+queryParams:
+  customer: Velox Solutions
+  productSuit: SecureIT
+  productTool: PMS
+order: 2000

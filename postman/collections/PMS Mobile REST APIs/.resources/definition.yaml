@@ -1,0 +1,16 @@
+$kind: collection
+description: Postman Collection v2.1 for PMS-backend mobile REST endpoints (com.velox.itsm.api). Logging in automatically saves {{token}} (or {{challengeToken}} when MFA is enabled).
+variables:
+  baseUrl: http://localhost:8080
+  token: ""
+  challengeToken: ""
+  taskId: "16357"
+  reqDocId: "1"
+  udDocId: "1"
+  ticketId: "2"
+auth:
+  - id: 766b7012-a103-4f5f-89c2-c719c4a98232
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{token}}"

@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/documents/kickoffs"
+method: GET
+queryParams:
+  - key: status
+    value: Scheduled
+    disabled: true
+order: 11000

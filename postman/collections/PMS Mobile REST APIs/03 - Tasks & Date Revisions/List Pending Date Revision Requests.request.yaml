@@ -1,0 +1,9 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/tasks/date-requests"
+method: GET
+queryParams:
+  - key: scope
+    value: all
+    disabled: true
+    description: all | mine | review
+order: 6000

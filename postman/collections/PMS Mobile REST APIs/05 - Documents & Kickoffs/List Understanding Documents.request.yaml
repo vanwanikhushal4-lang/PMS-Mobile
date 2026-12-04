@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/documents/understandings"
+method: GET
+queryParams:
+  - key: status
+    value: UD Pending For Approval
+    disabled: true
+order: 6000

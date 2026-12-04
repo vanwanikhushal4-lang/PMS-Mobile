@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/masters/pms-options"
+method: GET
+queryParams:
+  - key: productSuit
+    value: SecureIT
+    disabled: true
+order: 1000

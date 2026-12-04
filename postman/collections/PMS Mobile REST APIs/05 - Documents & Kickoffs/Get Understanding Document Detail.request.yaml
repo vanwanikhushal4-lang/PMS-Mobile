@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/documents/understandings/{{udDocId}}"
+method: GET
+order: 7000

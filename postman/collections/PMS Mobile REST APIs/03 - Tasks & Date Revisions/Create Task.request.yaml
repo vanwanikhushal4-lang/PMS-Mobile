@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "customer": "Velox Solutions",
+      "productSuit": "SecureIT",
+      "productTool": "PMS",
+      "functionName": "DEVELOPMENT",
+      "module": "PMS Mobile app",
+      "subModule": "Auth",
+      "description": "Implement OTP verification screen",
+      "responsibility": "Developer",
+      "priority": "Medium",
+      "weightage": "5",
+      "assignedTo": "Khushal Vanwani",
+      "teamLeader": "Manish Khedekar",
+      "manager": "",
+      "tester": "",
+      "startDate": "2026-12-04",
+      "endDate": "2026-12-06",
+      "remark": "Sprint 2"
+    }
+order: 5000

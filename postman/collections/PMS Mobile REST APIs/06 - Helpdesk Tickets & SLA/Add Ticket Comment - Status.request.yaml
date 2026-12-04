@@ -1,0 +1,14 @@
+$kind: http-request
+name: Add Ticket Comment / Status
+url: "{{baseUrl}}/api/mobile/tickets/{{ticketId}}/comment"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "message": "Investigating VPN logs",
+      "status": "In Progress"
+    }
+order: 6000

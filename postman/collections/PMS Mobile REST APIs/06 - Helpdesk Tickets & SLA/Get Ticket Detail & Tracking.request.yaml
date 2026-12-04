@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/tickets/{{ticketId}}"
+method: GET
+order: 3000

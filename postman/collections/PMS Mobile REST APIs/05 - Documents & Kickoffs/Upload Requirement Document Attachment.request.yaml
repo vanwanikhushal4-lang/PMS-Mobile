@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/documents/requirements/{{reqDocId}}/files"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: slot
+      value: rdUpload
+      description: rdUpload | maskedPO | scopeWork | rfp | other
+    - type: file
+      key: file
+      src: []
+order: 4000

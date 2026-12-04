@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/tickets/{{ticketId}}/assign"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "assignType": "Engineer",
+      "assignedTo": "10473",
+      "group": "",
+      "priority": "High",
+      "severity": "Medium",
+      "note": "Assigning to developer for investigation"
+    }
+order: 7000

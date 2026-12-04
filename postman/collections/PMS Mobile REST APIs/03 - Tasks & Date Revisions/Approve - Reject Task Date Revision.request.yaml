@@ -1,0 +1,14 @@
+$kind: http-request
+name: Approve / Reject Task Date Revision
+url: "{{baseUrl}}/api/mobile/tasks/{{taskId}}/date-approve"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "decision": "approve",
+      "reason": "Approved for Sprint 2"
+    }
+order: 13000

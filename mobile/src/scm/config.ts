@@ -9,4 +9,5 @@ const simulatorUrl = Platform.select({
 export const connectionConfig = resolveConnection(
   process.env.EXPO_PUBLIC_SCM_URL ?? (__DEV__ ? simulatorUrl : undefined),
   __DEV__,
+  __DEV__ && Platform.OS === 'android',
 );

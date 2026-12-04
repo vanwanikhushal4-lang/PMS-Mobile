@@ -12,11 +12,11 @@ type CurrentStatus = ProbeResult | { kind: 'idle' | 'checking' | 'invalid' | 'un
 
 function statusText(status: CurrentStatus): [string, string, 'blue' | 'success' | 'error'] {
   switch (status.kind) {
-    case 'idle': return ['Ready to check', 'Request the public SCM login page to confirm this address.', 'blue'];
-    case 'checking': return ['Checking server', 'Waiting for the SCM login page.', 'blue'];
-    case 'reachable': return ['SCM is reachable', 'The server returned the expected login page. No account was signed in.', 'success'];
+    case 'idle': return ['Ready to check', 'Request the server health endpoint to confirm this address.', 'blue'];
+    case 'checking': return ['Checking server', 'Waiting for the server health response.', 'blue'];
+    case 'reachable': return ['SCM is reachable', 'The server health check succeeded. No account was signed in.', 'success'];
     case 'http': return ['Server returned an error', `The SCM address replied with HTTP ${status.status}.`, 'error'];
-    case 'not-scm': return ['Unexpected page', 'The address replied, but the response did not match the SCM login page.', 'error'];
+    case 'not-scm': return ['Unexpected response', 'The address replied, but the response did not match the server health check.', 'error'];
     case 'timeout': return ['Server timed out', 'Check the connection and try again.', 'error'];
     case 'unreachable': return ['Could not reach SCM', 'Check that the server is running and this device can access it.', 'error'];
     case 'unconfigured': return ['Server not configured', 'Set EXPO_PUBLIC_SCM_URL to your SCM address when building the app.', 'error'];

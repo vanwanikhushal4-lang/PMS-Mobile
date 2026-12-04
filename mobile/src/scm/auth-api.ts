@@ -26,8 +26,14 @@ import { decodeService, decodeServiceCatalog, decodeServiceEvents, decodeService
 import { decodeAdminDetail, decodeAdminDiagnostic, decodeAdminFields, decodeAdminImport, decodeAdminList, decodeAdminResources,
   decodeAdminSimulation, type AdminRole, type AdminSimulation, type AdminWrite } from './admin-contract.ts';
 import { decodeReportCatalog, decodeReportJob, decodeReportPage, type ReportQuery, type ReportRole } from './reports-contract.ts';
+import { AuthError } from './auth-error.ts';
+import { createMobileAuthHandlers } from './mobile-api.ts';
+import { createMobileDomainHandlers } from './mobile-api-domain.ts';
+import { createMobileDocsHelpdeskHandlers } from './mobile-api-docs-helpdesk.ts';
+import { createMobileProjectsTasksHandlers } from './mobile-api-projects-tasks.ts';
 
-export type AuthConfig = { url: URL; fixture: boolean; sharedSignIn?: boolean; iosAuthUrl?: URL; lanHttp?: boolean };
+export { AuthError };
+export type AuthConfig = { url: URL; fixture: boolean; sharedSignIn?: boolean; iosAuthUrl?: URL; mobileApiUrl?: URL; lanHttp?: boolean };
 export type Grant = { sessionToken: string; expiresAt: number };
 type AuthResult = Exclude<AuthStep, { kind: 'authenticated' }> | { kind: 'authenticated'; grant: Grant; session: Extract<AuthStep, { kind: 'authenticated' }> };
 export type RecoveryResult =
@@ -66,19 +72,10 @@ export function resolveIosAuthConfig(value: string | undefined, allowFixture = f
   return { ...config, url: new URL('../../../mobile/v1/auth/', config.url), iosAuthUrl: config.url };
 }
 
-export class AuthError extends Error {
-  readonly code: 'transport' | 'bad-response' | 'expired' | 'unavailable' | 'forbidden' | 'not-found' | 'progress-already-logged' | 'task-closed'
-    | 'date-range' | 'date-reason-length' | 'date-change-conflict' | 'date-no-reviewer'
-    | 'invalid-task-draft' | 'task-weight-limit' | 'task-assignment-conflict' | 'candidate-unavailable'
-    | 'invalid-project-draft' | 'project-context-unavailable' | 'project-function-unavailable' | 'project-request-conflict' | 'project-duplicate'
-    | 'project-review-conflict' | 'invalid-kickoff' | 'invalid-kickoff-file' | 'kickoff-conflict' | 'kickoff-participants-unavailable'
-    | 'invalid-contact' | 'contact-conflict' | 'invalid-code' | 'challenge-expired' | 'rate-limited' | 'activation-conflict'
-    | 'task-activity-conflict' | 'invalid-work-log' | 'invalid-document' | 'document-conflict' | 'specialist-conflict' | 'invalid-specialist'
-    | 'invalid-sales' | 'sales-conflict' | 'sales-duplicate' | 'sales-price-expired'
-    | 'invalid-order' | 'order-conflict' | 'order-duplicate' | 'invalid-ticket' | 'ticket-conflict'
-    | 'invalid-service' | 'service-conflict' | 'invalid-admin' | 'admin-conflict' | 'admin-in-use' | 'invalid-report' | 'report-stale';
-  readonly taskId?: number;
-  constructor(code: AuthError['code'], taskId?: number) { super(code); this.name = 'AuthError'; this.code = code; this.taskId = taskId; }
+export function resolveMobileApiConfig(value: string | undefined, allowFixture = false, allowLanHttp = false): AuthConfig | null {
+  const config = resolveAuthUrl(value, allowFixture, iosAuthPath, allowLanHttp);
+  if (!config) return null;
+  return { ...config, url: new URL('../../../mobile/v1/auth/', config.url), mobileApiUrl: new URL('../', config.url) };
 }
 
 function jsonObject(value: unknown): Record<string, unknown> {
@@ -286,6 +283,10 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       throw error instanceof AuthError ? error : new AuthError('transport');
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); }
   }
+  const mobileAuth = config.mobileApiUrl ? createMobileAuthHandlers(config.mobileApiUrl, send, timeoutMs) : null;
+  const mobileDomain = config.mobileApiUrl ? createMobileDomainHandlers(config.mobileApiUrl, send, timeoutMs) : null;
+  const mobileWork = config.mobileApiUrl ? createMobileProjectsTasksHandlers(config.mobileApiUrl, send, timeoutMs) : null;
+  const mobileDocsHelpdesk = config.mobileApiUrl ? createMobileDocsHelpdeskHandlers(config.mobileApiUrl, send, timeoutMs) : null;
   async function iosProfile(grant: Grant, signal?: AbortSignal) {
     if (grant.expiresAt <= Date.now() || !isJwt(grant.sessionToken)) throw new AuthError('expired');
     return jsonObject(await request('session', undefined, signal, grant.sessionToken));
@@ -410,28 +411,33 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       return Number(data.unread);
     },
     deskOptions: async (grant: Grant, params: { requesterId?: string; query?: string; previewRole?: HelpdeskRole; kind?: TicketKind }, signal?: AbortSignal) => {
+      if (mobileDomain) return mobileDomain.deskOptions(grant, params, signal);
       const data = decodeDeskOptions(await request('helpdesk/options', params, signal, grant.sessionToken));
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     deskTickets: async (grant: Grant, lane: TicketLane, queue: TicketQueue,
                        params: { before?: number; query?: string; previewRole?: HelpdeskRole }, signal?: AbortSignal) => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.deskTickets(grant, lane, queue, params, signal);
       const data = decodeTickets(await request('helpdesk/tickets/list', { lane, queue, ...params }, signal, grant.sessionToken), lane, queue, params.before);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     deskTicket: async (grant: Grant, target: TicketTarget, previewRole?: HelpdeskRole, signal?: AbortSignal) => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.deskTicket(grant, target, previewRole, signal);
       const data = decodeTicket(await request('helpdesk/tickets/detail', { ...target, previewRole }, signal, grant.sessionToken), target);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     deskCreate: async (grant: Grant, draft: TicketCreate, previewRole?: HelpdeskRole, signal?: AbortSignal, file?: DeskPickedFile) => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.deskCreate(grant, draft, previewRole, signal);
       if (file && config.url.hostname !== 'frontend-preview.invalid') throw new AuthError('invalid-ticket');
       const data = decodeTicket(await request('helpdesk/tickets/create', { ...draft, previewRole, file }, signal, grant.sessionToken), { kind: draft.kind });
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     deskWrite: async (grant: Grant, draft: TicketWrite, previewRole?: HelpdeskRole, signal?: AbortSignal, file?: DeskPickedFile) => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.deskWrite(grant, draft, previewRole, signal);
       if (file && config.url.hostname !== 'frontend-preview.invalid') throw new AuthError('invalid-ticket');
       const data = decodeTicket(await request('helpdesk/tickets/write', { ...draft, previewRole, file }, signal, grant.sessionToken),
         { kind: draft.kind, id: draft.id });
@@ -440,12 +446,14 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
     },
     deskEvents: async (grant: Grant, kind: TicketKind, id: number, feed: 'conversation' | 'history', before?: number,
                       previewRole?: HelpdeskRole, signal?: AbortSignal) => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.deskEvents(grant, kind, id, feed, before, previewRole, signal);
       const data = decodeTicketEvents(await request('helpdesk/tickets/events', { kind, id, feed, before, previewRole }, signal, grant.sessionToken),
         id, kind, feed, before);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     deskInbox: async (grant: Grant, before?: number, previewRole?: HelpdeskRole, signal?: AbortSignal) => {
+      if (mobileDomain) return mobileDomain.deskInbox(grant, before, previewRole, signal);
       const data = decodeDeskInbox(await request('helpdesk/inbox', { before, previewRole }, signal, grant.sessionToken), before);
       if (!data) throw new AuthError('bad-response');
       return data;
@@ -564,6 +572,7 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       return data;
     },
     signIn: async (details: { companyCode: string; username: string; password: string }, signal?: AbortSignal): Promise<AuthResult> => {
+      if (mobileAuth) return mobileAuth.signIn(details, signal);
       if (!config.iosAuthUrl) return decodeResult(await request('sign-in', details, signal));
       const account = { ...details, companyCode: details.companyCode.trim().toLowerCase() };
       const item = jsonObject(await request('sign-in', account, signal));
@@ -578,20 +587,37 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
         || session.identity.companyCode.toLowerCase() !== account.companyCode) throw new AuthError('bad-response');
       return { kind: 'authenticated', session, grant: { sessionToken: token, expiresAt } };
     },
-    verify: async (challengeId: string, code: string, signal?: AbortSignal) => decodeResult(await request('challenge/verify', { challengeId, code }, signal)),
+    verify: async (challengeId: string, code: string, signal?: AbortSignal) => mobileAuth
+      ? mobileAuth.verifyOtp(challengeId, code, signal)
+      : decodeResult(await request('challenge/verify', { challengeId, code }, signal)),
     resend: async (challengeId: string, signal?: AbortSignal) => decodeResult(await request('challenge/resend', { challengeId }, signal)),
     session: async (grant: Grant, signal?: AbortSignal) => {
+      if (mobileAuth) return mobileAuth.session(grant, signal);
       if (config.iosAuthUrl) return decodeIosSession(await iosProfile(grant, signal), grant.expiresAt);
       const step = decodeAuthStep(await request('session', undefined, signal, grant.sessionToken));
       if (step?.kind !== 'authenticated') throw new AuthError('bad-response');
       return step;
     },
     workspace: async (grant: Grant, signal?: AbortSignal) => {
+      if (mobileDomain) return mobileDomain.workspace(grant, signal);
       const data = decodeWorkspace(await request('workspace', undefined, signal, grant.sessionToken));
       if (!data) throw new AuthError('bad-response');
       return data;
     },
+    dashboard: async (grant: Grant, signal?: AbortSignal) => {
+      if (!mobileDomain) throw new AuthError('unavailable');
+      return mobileDomain.dashboard(grant, signal);
+    },
+    mdDashboard: async (grant: Grant, capabilities: readonly string[], signal?: AbortSignal) => {
+      if (!mobileDomain) throw new AuthError('unavailable');
+      return mobileDomain.mdDashboard(grant, capabilities, signal);
+    },
+    notifications: async (grant: Grant, limit?: number, signal?: AbortSignal) => {
+      if (!mobileDomain) throw new AuthError('unavailable');
+      return mobileDomain.notifications(grant, limit, signal);
+    },
     profile: async (grant: Grant, signal?: AbortSignal) => {
+      if (mobileAuth) return mobileAuth.profile(grant, signal);
       if (config.iosAuthUrl) {
         const item = await iosProfile(grant, signal);
         const data = decodeProfile({ kind: 'profile', branch: item.branch ?? '', department: item.department ?? '',
@@ -633,16 +659,19 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
           || expected.some((id, index) => accountIds[index] !== id)) throw new AuthError('bad-response');
     },
     projects: async (grant: Grant, filter: { query?: string; before?: number; saved?: boolean }, signal?: AbortSignal) => {
+      if (mobileWork) return mobileWork.projects(grant, filter, signal);
       const data = decodeProjects(await request('projects/list', filter, signal, grant.sessionToken));
       if (!data || (filter.saved && data.items.some((project) => !project.favorite))) throw new AuthError('bad-response');
       return data;
     },
     project: async (grant: Grant, id: number, signal?: AbortSignal) => {
+      if (mobileWork) return mobileWork.project(grant, id, signal);
       const data = decodeProject(await request('projects/detail', { id }, signal, grant.sessionToken));
       if (!data || data.id !== id) throw new AuthError('bad-response');
       return data;
     },
     projectRecords: async (grant: Grant, id: number, signal?: AbortSignal) => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.projectRecords(grant, id, signal);
       const data = decodeProjectRecords(await request('projects/records', { id }, signal, grant.sessionToken));
       if (!data || data.projectId !== id) throw new AuthError('bad-response');
       return data;
@@ -653,40 +682,51 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       return data;
     },
     documentOptions: async (grant: Grant, id: number, scope: DocumentReviewScope, options: { recordId?: number; query?: string; before?: number }, signal?: AbortSignal) => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.documentOptions(grant, id, scope, options, signal);
       const data = decodeDocumentOptions(await request('projects/documents/options', { id, scope, ...options }, signal, grant.sessionToken), id, scope, options.recordId, options.before);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     kickoffMeetings: async (grant: Grant, query?: string, before?: number, signal?: AbortSignal) => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.kickoffMeetings(grant, query, before, signal);
       const data = decodeKickoffRegister(await request('projects/kickoff/register', { query, before }, signal, grant.sessionToken), before);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     projectRecordDetail: async (grant: Grant, target: ProjectRecordTarget, signal?: AbortSignal) => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.projectRecordDetail(grant, target, signal);
       const data = decodeProjectRecordDetail(await request('projects/records/detail', target, signal, grant.sessionToken), target);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     kickoffOptions: async (grant: Grant, target: KickoffTarget, query?: string, signal?: AbortSignal) => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.kickoffOptions(grant, target, query, signal);
       const response = await request('projects/kickoff/options', { ...target, query }, signal, grant.sessionToken);
       const options = decodeKickoffOptions(response, target);
       if (!options) throw new AuthError('bad-response');
       return options;
     },
+    scheduleKickoffJson: async (grant: Grant, draft: Parameters<NonNullable<typeof mobileDocsHelpdesk>['scheduleKickoffJson']>[1], poNumber: string, udNumber: string, signal?: AbortSignal) => {
+      if (!mobileDocsHelpdesk) throw new AuthError('unavailable');
+      return mobileDocsHelpdesk.scheduleKickoffJson(grant, draft, poNumber, udNumber, signal);
+    },
     documentReviewQueue: async (grant: Grant, scope: DocumentReviewScope, before?: number, signal?: AbortSignal,
       mode: DocumentQueueMode = 'pending') => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.documentReviewQueue(grant, scope, before, signal, mode);
       const filter = { scope, before, mode: mode === 'pending' ? undefined : mode };
       const data = decodeDocumentReviewQueue(await request('projects/records/review-queue', filter, signal, grant.sessionToken), scope, before, mode);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     reviewProjectRecord: async (grant: Grant, target: ProjectRecordTarget, decision: DocumentReviewDecision, signal?: AbortSignal, approvedStatus?: 'UD Approved By SI') => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.reviewProjectRecord(grant, target, decision, signal);
       const data = decodeProjectRecordDetail(await request('projects/records/review', { ...target, ...decision }, signal, grant.sessionToken), target);
       const status = target.scope === 'requirement' ? 'RD Approved' : decision.decision === 'approve' ? approvedStatus ?? 'UD Approved By MD' : 'UD Rejected By MD';
       if (!data || data.review || data.item.status !== status) throw new AuthError('bad-response');
       return data;
     },
     projectTasks: async (grant: Grant, id: number, { query, before }: { query?: string; before?: number }, signal?: AbortSignal) => {
+      if (mobileWork) return mobileWork.projectTasks(grant, id, { query, before }, signal);
       const response = await request('projects/tasks', { id, query, before }, signal, grant.sessionToken);
       const data = decodeAssignedTasks(response);
       if (!data || jsonObject(response).projectId !== id || (before !== undefined
@@ -694,25 +734,30 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       return data;
     },
     setProjectFavorite: async (grant: Grant, id: number, favorite: boolean, signal?: AbortSignal) => {
+      if (mobileWork) { await mobileWork.setProjectFavorite(grant, id, favorite); return; }
       const response = jsonObject(await request('projects/favorite', { id, favorite }, signal, grant.sessionToken));
       if (response.kind !== 'project-favorite' || response.projectId !== id || response.favorite !== favorite) throw new AuthError('bad-response');
     },
     assignedTasks: async (grant: Grant, before?: number, signal?: AbortSignal) => {
+      if (mobileWork) return mobileWork.assignedTasks(grant, before, signal);
       const data = decodeAssignedTasks(await request('tasks/assigned-by-me', { before }, signal, grant.sessionToken));
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     myTasks: async (grant: Grant, before?: number, signal?: AbortSignal) => {
+      if (mobileWork) return mobileWork.myTasks(grant, before, signal);
       const data = decodeAssignedTasks(await request('tasks/assigned-to-me', { before }, signal, grant.sessionToken));
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     completedTasks: async (grant: Grant, before?: number, signal?: AbortSignal) => {
+      if (mobileWork) return mobileWork.completedTasks(grant, before, signal);
       const data = decodeAssignedTasks(await request('tasks/completed', { before }, signal, grant.sessionToken));
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     workLog: async (grant: Grant, id: number, signal?: AbortSignal, before?: number) => {
+      if (mobileWork) return mobileWork.workLog(grant, id, signal, before);
       const data = decodeWorkLog(await request('tasks/work-log', { id, before }, signal, grant.sessionToken), before);
       if (!data || data.taskId !== id) throw new AuthError('bad-response');
       return data;
@@ -731,62 +776,75 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       confirmedBatch(await request('tasks/activity/archive', { items, requestKey }, signal, grant.sessionToken), 'task-activity-archived', items);
     },
     logProgress: async (grant: Grant, id: number, note: string, signal?: AbortSignal) => {
+      if (mobileWork) { await mobileWork.logProgress(grant, id, note, signal); return; }
       const data = jsonObject(await request('tasks/progress', { id, note }, signal, grant.sessionToken));
       if (data.kind !== 'task-progress-saved' || data.taskId !== id) throw new AuthError('bad-response');
     },
     completeTask: async (grant: Grant, id: number, signal?: AbortSignal) => {
+      if (mobileWork) { await mobileWork.completeTask(grant, id, signal); return; }
       const data = jsonObject(await request('tasks/complete', { id }, signal, grant.sessionToken));
       if (data.kind !== 'task-completed' || data.taskId !== id) throw new AuthError('bad-response');
     },
     dateQueue: async (grant: Grant, queue: DateQueue, before?: number, signal?: AbortSignal) => {
+      if (mobileWork) return mobileWork.dateQueue(grant, queue, before, signal);
       const data = decodeAssignedTasks(await request('tasks/dates/list', { queue, before }, signal, grant.sessionToken));
       if (!data || (before !== undefined && data.items.some((task) => task.id >= before))) throw new AuthError('bad-response');
       return data;
     },
     taskDates: async (grant: Grant, id: number, signal?: AbortSignal, historyBefore?: number) => {
+      if (mobileWork) return mobileWork.taskDates(grant, id, signal, historyBefore);
       const data = decodeTaskDates(await request('tasks/dates/detail', { id, historyBefore }, signal, grant.sessionToken), historyBefore);
       if (!data || data.taskId !== id) throw new AuthError('bad-response');
       return data;
     },
     requestTaskDates: async (grant: Grant, id: number, { start, due, reason, revision }: { start?: string; due: string; reason: string; revision?: string }, signal?: AbortSignal) => {
+      if (mobileWork) { await mobileWork.requestTaskDates(grant, id, { start, due, reason, revision }, signal); return; }
       const data = jsonObject(await request('tasks/dates/request', { id, start, due, reason, revision }, signal, grant.sessionToken));
       if (data.kind !== 'task-dates-requested' || data.taskId !== id) throw new AuthError('bad-response');
     },
     approveTaskDates: async (grant: Grant, id: number, revision: string, signal?: AbortSignal) => {
+      if (mobileWork) { await mobileWork.approveTaskDates(grant, id, revision, signal); return; }
       const data = jsonObject(await request('tasks/dates/approve', { id, revision }, signal, grant.sessionToken));
       if (data.kind !== 'task-dates-approved' || data.taskId !== id) throw new AuthError('bad-response');
     },
     requestTaskDatesBatch: async (grant: Grant, items: readonly DateProposal[], signal?: AbortSignal) => {
+      if (mobileWork) { await mobileWork.requestTaskDatesBatch(grant, items, signal); return; }
       const data = await request('tasks/dates/request-batch', { items }, signal, grant.sessionToken);
       confirmedBatch(data, 'task-date-batch-requested', items);
     },
     approveTaskDatesBatch: async (grant: Grant, items: readonly DateApproval[], signal?: AbortSignal) => {
+      if (mobileWork) { await mobileWork.approveTaskDatesBatch(grant, items, signal); return; }
       const data = await request('tasks/dates/approve-batch', { items }, signal, grant.sessionToken);
       confirmedBatch(data, 'task-date-batch-approved', items);
     },
     assignmentQueue: async (grant: Grant, before?: number, signal?: AbortSignal) => {
+      if (mobileWork) return mobileWork.assignmentQueue(grant, before, signal);
       const data = decodeAssignedTasks(await request('tasks/assignments/list', { before }, signal, grant.sessionToken));
       if (!data || (before !== undefined && data.items.some((task) => task.id >= before))) throw new AuthError('bad-response');
       return data;
     },
     assignees: async (grant: Grant, id: number, project: boolean, query?: string, signal?: AbortSignal, after?: string) => {
+      if (mobileWork) return mobileWork.assignees(grant, id, project, query, signal, after);
       const path = project ? 'tasks/assignments/project-options' : 'tasks/assignments/options';
       const data = decodeTaskAssignees(await request(path, { id, query, after }, signal, grant.sessionToken), after);
       if (!data || data.id !== id || (data.revision === null) !== project) throw new AuthError('bad-response');
       return data;
     },
     taskContexts: async (grant: Grant, query?: string, signal?: AbortSignal, after?: string) => {
+      if (mobileDomain) return mobileDomain.taskContexts(grant, query, signal, after);
       const data = decodeTaskContexts(await request('tasks/assignments/contexts', { query, after }, signal, grant.sessionToken), after);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     standaloneAssignees: async (grant: Grant, context: TaskContext, query?: string, signal?: AbortSignal, after?: string) => {
+      if (mobileWork) return mobileWork.standaloneAssignees(grant, context, query, signal, after);
       const data = decodeTaskAssignees(await request('tasks/assignments/standalone-options', { context, query, after }, signal, grant.sessionToken), after);
       if (!data || data.id !== null || data.revision !== null || data.context?.customer !== context.customer
           || data.context.suite !== context.suite || data.context.tool !== context.tool) throw new AuthError('bad-response');
       return data;
     },
     createTask: async (grant: Grant, target: number | StandaloneTask, draft: TaskDraft, signal?: AbortSignal) => {
+      if (mobileWork) return mobileWork.createTask(grant, target, draft, signal);
       const project = typeof target === 'number';
       const path = project ? 'tasks/assignments/create' : 'tasks/assignments/standalone-create';
       const data = jsonObject(await request(path, { ...draft, ...(project ? { id: target } : target) }, signal, grant.sessionToken));
@@ -795,6 +853,7 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       return taskId;
     },
     mainTaskAssignees: async (grant: Grant, id: number, classification: { function: string; responsibility: string }, query?: string, signal?: AbortSignal, after?: string) => {
+      if (mobileWork) return mobileWork.mainTaskAssignees(grant, id, classification, query, signal, after);
       const data = decodeTaskAssignees(await request('tasks/assignments/main-options', { id, ...classification, query, after }, signal, grant.sessionToken), after);
       if (!data || data.id !== id || data.revision !== null) throw new AuthError('bad-response');
       return data;
@@ -817,10 +876,12 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       return taskIds as number[];
     },
     reassignTask: async (grant: Grant, id: number, revision: string, candidate: string, signal?: AbortSignal) => {
+      if (mobileWork) { await mobileWork.reassignTask(grant, id, revision, candidate, signal); return; }
       const data = jsonObject(await request('tasks/assignments/reassign', { id, revision, candidate }, signal, grant.sessionToken));
       if (data.kind !== 'task-reassigned' || data.taskId !== id) throw new AuthError('bad-response');
     },
     reassignTasks: async (grant: Grant, items: readonly TaskTransfer[], signal?: AbortSignal) => {
+      if (mobileWork) { await mobileWork.reassignTasks(grant, items, signal); return; }
       const data = await request('tasks/assignments/reassign-bulk', { items }, signal, grant.sessionToken);
       confirmedBatch(data, 'tasks-reassigned', items);
     },
@@ -849,20 +910,28 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       return data;
     },
     projectAttachments: async (grant: Grant, target: AttachmentTarget, signal?: AbortSignal) => {
+      if (mobileDocsHelpdesk) return mobileDocsHelpdesk.projectAttachments(grant, target, signal);
       const attachments = decodeAttachments(await request('projects/attachments/list', target, signal, grant.sessionToken), target);
       if (!attachments) throw new AuthError('bad-response');
       return attachments;
     },
     signOut: async (grant: Grant, signal?: AbortSignal) => {
+      if (mobileAuth) { await mobileAuth.logout(grant, signal); return; }
       // The iPhone auth API currently supports device sign-out by discarding the token.
       if (!config.iosAuthUrl) await request('sign-out', {}, signal, grant.sessionToken);
     },
+    changePassword: async (grant: Grant, details: { oldPassword: string; newPassword: string; confirmPassword: string }, signal?: AbortSignal) => {
+      if (!mobileAuth) throw new AuthError('unavailable');
+      await mobileAuth.changePassword(grant, details, signal);
+    },
     projectCreateOptions: async (grant: Grant, filters: { query?: string; functionQuery?: string; afterContext?: string; afterFunction?: string }, signal?: AbortSignal) => {
+      if (mobileDomain) return mobileDomain.projectCreateOptions(grant, filters, signal);
       const data = decodeProjectCreateOptions(await request('projects/create-options', filters, signal, grant.sessionToken), filters);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     createProject: async (grant: Grant, draft: ProjectDraft, signal?: AbortSignal) => {
+      if (mobileWork) return mobileWork.createProject(grant, draft, signal);
       const data = decodeCreatedProject(await request('projects/create', draft, signal, grant.sessionToken));
       if (!data || data.name !== draft.name.trim() || data.customer !== draft.context.customer || data.tool !== draft.context.tool
           || data.suite !== draft.context.suite || data.function !== draft.function || data.responsibility !== draft.responsibility) {
@@ -870,8 +939,17 @@ export function createAuthClient(config: AuthConfig, send: Requester = fetch, ti
       }
       return data;
     },
-    startRecovery: async (details: { companyCode: string; username: string; channel: 'email' | 'sms' }, signal?: AbortSignal) => decodeRecovery(await request('recovery/start', details, signal)),
+    startRecovery: async (details: { companyCode: string; username: string; channel: 'email' | 'sms' }, signal?: AbortSignal) => mobileAuth
+      ? mobileAuth.forgotPasswordRequest(details, signal)
+      : decodeRecovery(await request('recovery/start', details, signal)),
     verifyRecovery: async (challengeId: string, code: string, signal?: AbortSignal) => decodeRecovery(await request('recovery/verify', { challengeId, code }, signal)),
     completeRecovery: async (resetGrant: string, password: string, signal?: AbortSignal) => decodeRecovery(await request('recovery/complete', { resetGrant, password }, signal)),
+    resetMobilePassword: async (
+      details: { companyCode: string; username: string; otp: string; newPassword: string; confirmPassword: string },
+      signal?: AbortSignal,
+    ) => {
+      if (!mobileAuth) throw new AuthError('unavailable');
+      return mobileAuth.forgotPasswordReset(details, signal);
+    },
   };
 }

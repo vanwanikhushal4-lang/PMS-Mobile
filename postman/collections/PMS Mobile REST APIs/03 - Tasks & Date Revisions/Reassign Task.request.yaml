@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/mobile/tasks/{{taskId}}/reassign"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "assignedTo": "Anusha D R"
+    }
+order: 10000

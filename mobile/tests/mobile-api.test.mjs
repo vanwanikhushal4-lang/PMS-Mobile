@@ -1,0 +1,241 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createAuthClient, resolveMobileApiConfig, restoreGrant } from '../src/scm/auth-api.ts';
+
+function jsonResponse(url, data, status = 200) {
+  return {
+    url,
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Headers({ 'content-type': 'application/json' }),
+    json: async () => data,
+  };
+}
+
+test('resolveMobileApiConfig enforces HTTPS in release and permits LAN HTTP only when opted in', () => {
+  assert.equal(resolveMobileApiConfig('http://192.168.0.175:8080/api/mobile/auth/', false, false), null);
+  const lan = resolveMobileApiConfig('http://192.168.0.175:8080/api/mobile/auth', false, true);
+  assert.equal(lan.lanHttp, true);
+  assert.equal(lan.mobileApiUrl.href, 'http://192.168.0.175:8080/api/mobile/');
+  assert.equal(lan.url.href, 'http://192.168.0.175:8080/mobile/v1/auth/');
+});
+
+test('mobile API auth covers login, MFA verify-otp, /me, change-password, forgot-password, and logout', async () => {
+  const config = resolveMobileApiConfig('http://192.168.0.175:8080/api/mobile/auth/', false, true);
+  const jwt = 'hdr.payload.sig';
+  const calls = [];
+  const client = createAuthClient(config, async (url, init) => {
+    calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : undefined, auth: init.headers?.Authorization });
+    if (url.endsWith('/api/mobile/auth/login')) {
+      return jsonResponse(url, { mfaRequired: true, challengeToken: 'chal.token.123', method: 'totp' });
+    }
+    if (url.endsWith('/api/mobile/auth/verify-otp')) {
+      return jsonResponse(url, {
+        token: jwt,
+        tokenType: 'Bearer',
+        expiresIn: 86_400_000,
+        username: '10473',
+        fullname: 'Test Dev',
+        companyCode: 'vspl',
+        company: 'Velox',
+        role: 'MD',
+        permissions: ['Home', 'PMS'],
+      });
+    }
+    if (url.endsWith('/api/mobile/auth/me')) {
+      return jsonResponse(url, {
+        username: '10473',
+        fullname: 'Test Dev',
+        companyCode: 'vspl',
+        company: 'Velox',
+        role: 'MD',
+        branch: 'Vashi',
+        department: 'SOFTWARE DEVELOPMENT',
+        email: 'dev@velox.test',
+        permissions: ['Home', 'PMS'],
+      });
+    }
+    if (url.endsWith('/api/mobile/auth/change-password') || url.endsWith('/api/mobile/auth/logout')
+      || url.endsWith('/api/mobile/auth/forgot-password/request') || url.endsWith('/api/mobile/auth/forgot-password/reset')) {
+      return jsonResponse(url, { ok: true });
+    }
+    return jsonResponse(url, {}, 404);
+  });
+
+  const challenge = await client.signIn({ companyCode: 'VSPL', username: '10473', password: 'Fixture-only-password-32' });
+  assert.equal(challenge.kind, 'challenge');
+  assert.equal(challenge.challengeId, 'chal.token.123');
+  assert.deepEqual(calls[0].body, { companyCode: 'vspl', username: '10473', password: 'Fixture-only-password-32' });
+
+  const authed = await client.verify(challenge.challengeId, '123456');
+  assert.equal(authed.kind, 'authenticated');
+  assert.equal(authed.session.identity.capabilities.includes('projects.read'), true);
+  assert.equal(authed.session.identity.capabilities.includes('projects.requirement-review'), true);
+  assert.deepEqual(calls[1].body, { challengeToken: 'chal.token.123', otp: '123456' });
+
+  const stored = JSON.stringify({ endpoint: new URL('auth/', config.mobileApiUrl).href, ...authed.grant });
+  assert.deepEqual(restoreGrant(stored, new URL('auth/', config.mobileApiUrl).href), authed.grant);
+
+  const profile = await client.profile(authed.grant);
+  assert.equal(profile.branch, 'Vashi');
+  assert.equal(profile.email, 'dev@velox.test');
+  assert.equal(calls[2].auth, `Bearer ${jwt}`);
+
+  await client.changePassword(authed.grant, { oldPassword: 'Fixture-only-password-32', newPassword: 'Velox@456', confirmPassword: 'Velox@456' });
+  assert.equal(calls[3].url, 'http://192.168.0.175:8080/api/mobile/auth/change-password');
+
+  const sent = await client.startRecovery({ companyCode: 'VSPL', username: '10473', channel: 'email' });
+  assert.equal(sent.kind, 'recovery-sent');
+  const reset = await client.resetMobilePassword({ companyCode: 'VSPL', username: '10473', otp: '123456', newPassword: 'Velox@456', confirmPassword: 'Velox@456' });
+  assert.equal(reset.kind, 'password-changed');
+
+  await client.signOut(authed.grant);
+  assert.equal(calls.at(-1).url, 'http://192.168.0.175:8080/api/mobile/auth/logout');
+  assert.equal(calls.at(-1).method, 'POST');
+});
+
+test('mobile API domain, projects, tasks, documents, kickoffs, and helpdesk route to Postman paths', async () => {
+  const config = resolveMobileApiConfig('http://192.168.0.175:8080/api/mobile/auth/', false, true);
+  const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
+  const visited = [];
+  const client = createAuthClient(config, async (url, init) => {
+    const parsed = new URL(url);
+    visited.push(`${init.method} ${parsed.pathname}${parsed.search}`);
+    if (parsed.pathname === '/api/mobile/dashboard') {
+      return jsonResponse(url, { projectsCount: 3, pendingRequirements: 2, pendingUnderstandings: 1, openTickets: 4 });
+    }
+    if (parsed.pathname === '/api/mobile/notifications') {
+      return jsonResponse(url, [{ id: 10, title: 'Outage notice', message: 'Planned maintenance', ticketId: 2 }]);
+    }
+    if (parsed.pathname === '/api/mobile/masters/pms-options') {
+      return jsonResponse(url, {
+        contexts: [{ customer: 'Velox Solutions', productSuit: 'SecureIT', productTool: 'PMS' }],
+        functions: ['DEVELOPMENT'],
+      });
+    }
+    if (parsed.pathname === '/api/mobile/masters/helpdesk-options') {
+      return jsonResponse(url, { categories: ['IT Support'], subCategories1: ['Network'], priorities: ['High'], severities: ['Medium'] });
+    }
+    if (parsed.pathname === '/api/mobile/projects' && init.method === 'GET') {
+      return jsonResponse(url, [{ id: 5, projectName: 'PMS Mobile App', customerName: 'Velox Solutions', productSuit: 'SecureIT', productTool: 'PMS', functionName: 'DEVELOPMENT', responsibility: 'Developer' }]);
+    }
+    if (parsed.pathname === '/api/mobile/projects' && init.method === 'POST') {
+      return jsonResponse(url, { id: 6, projectName: 'New Proj' });
+    }
+    if (parsed.pathname === '/api/mobile/projects/tasks') {
+      return jsonResponse(url, [{ id: 16357, module: 'Auth', status: 'Pending', startDate: '2026-12-04', endDate: '2026-12-06' }]);
+    }
+    if (parsed.pathname === '/api/mobile/tasks/assign-options') {
+      return jsonResponse(url, [{ username: 'khushal', fullname: 'Khushal Vanwani', teamLeader: 'Manish Khedekar' }]);
+    }
+    if (parsed.pathname === '/api/mobile/tasks' && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      assert.equal(body.startDate, '2026-12-04');
+      assert.equal(body.endDate, '2026-12-06');
+      return jsonResponse(url, { id: 16358 });
+    }
+    if (parsed.pathname === '/api/mobile/tasks/16357' && init.method === 'GET') {
+      return jsonResponse(url, { task: { id: 16357, status: 'In Progress', startDate: '2026-12-04', endDate: '2026-12-06' }, workLogs: [] });
+    }
+    if (parsed.pathname === '/api/mobile/tasks/16357/date-history') {
+      return jsonResponse(url, { startDate: '2026-12-04', endDate: '2026-12-06', history: [] });
+    }
+    if (parsed.pathname === '/api/mobile/documents/requirements') {
+      return jsonResponse(url, [{ id: 1, rdNumber: 'RD-1', status: 'RD Pending For Approval', projectId: 5 }]);
+    }
+    if (parsed.pathname === '/api/mobile/documents/requirements/1') {
+      return jsonResponse(url, { id: 1, rdNumber: 'RD-1', status: 'RD Pending For Approval', rdUpload: 'req.pdf' });
+    }
+    if (parsed.pathname === '/api/mobile/documents/kickoffs' && init.method === 'POST') {
+      return jsonResponse(url, { id: 9 });
+    }
+    if (parsed.pathname === '/api/mobile/tickets' && init.method === 'GET') {
+      return jsonResponse(url, [{ id: 2, subject: 'VPN login error', status: 'New', priority: 'High' }]);
+    }
+    if (parsed.pathname === '/api/mobile/tickets/2') {
+      return jsonResponse(url, { id: 2, subject: 'VPN login error', status: 'New', priority: 'High', severity: 'Medium', tracking: [] });
+    }
+    if (parsed.pathname === '/api/mobile/tickets/2/sla') {
+      return jsonResponse(url, { policy: 'Gold SLA', state: 'On Track' });
+    }
+    if (parsed.pathname === '/api/mobile/tickets/assignees') {
+      return jsonResponse(url, [{ username: '10473', fullname: 'Dev Engineer' }]);
+    }
+    return jsonResponse(url, {});
+  });
+
+  const md = await client.mdDashboard(grant, ['projects.read', 'projects.requirement-review', 'projects.understanding-review']);
+  assert.equal(md.projects.kind, 'ready');
+  assert.equal(md.projects.data.count, 3);
+
+  const inbox = await client.deskInbox(grant);
+  assert.equal(inbox.items.length, 1);
+
+  const createOpts = await client.projectCreateOptions(grant, {});
+  assert.equal(createOpts.contexts[0].suite, 'SecureIT');
+
+  const deskOpts = await client.deskOptions(grant, {});
+  assert.equal(deskOpts.categories[0].id, 'IT Support');
+
+  const projects = await client.projects(grant, {});
+  assert.equal(projects.items[0].id, 5);
+  const pTasks = await client.projectTasks(grant, 5, {});
+  assert.equal(pTasks.items[0].id, 16357);
+
+  const createdProj = await client.createProject(grant, {
+    name: 'New Proj',
+    function: 'DEVELOPMENT',
+    responsibility: 'Developer',
+    context: { customer: 'Velox Solutions', suite: 'SecureIT', tool: 'PMS' },
+    requestKey: 'k1',
+  });
+  assert.equal(createdProj.id, 6);
+
+  const assignees = await client.assignees(grant, 5, true);
+  const createdTaskId = await client.createTask(grant, 5, {
+    module: 'Auth',
+    description: 'OTP',
+    start: '04.12.2026',
+    due: '06.12.2026',
+    priority: 'Medium',
+    weight: '5',
+    candidate: assignees.items[0].key,
+    requestKey: 'k2',
+  });
+  assert.equal(createdTaskId, 16358);
+
+  await client.logProgress(grant, 16357, 'Checked API');
+  await client.requestTaskDates(grant, 16357, { start: '05.12.2026', due: '10.12.2026', reason: 'Testing' });
+  await client.approveTaskDates(grant, 16357, 'rev');
+
+  const rdDetail = await client.projectRecordDetail(grant, { scope: 'requirement', id: 5, recordId: 1 });
+  assert.equal(rdDetail.item.reference, 'RD-1');
+  const attachments = await client.projectAttachments(grant, { scope: 'requirement', id: 5, recordId: 1 });
+  assert.equal(attachments[0].name, 'req.pdf');
+
+  const meetingId = await client.scheduleKickoffJson(grant, {
+    id: 5,
+    recordId: 1,
+    time: '2026-12-05T11:00',
+    requestKey: 'k3',
+    heads: [1],
+    sales: [1],
+    managers: [1],
+    mode: 'Virtual Mode',
+    provider: 'GMeet',
+    connection: 'https://meet.example.com/kickoff',
+  }, 'PO-4', 'UD-2');
+  assert.equal(meetingId, 9);
+
+  const tickets = await client.deskTickets(grant, 'personal', 'all', {});
+  assert.equal(tickets.items[0].id, 2);
+  const ticket = await client.deskTicket(grant, { kind: 'incident', id: 2 });
+  assert.equal(ticket.sla.policy, 'Gold SLA');
+
+  assert.ok(visited.includes('GET /api/mobile/projects/tasks?customer=Velox+Solutions&productSuit=SecureIT&productTool=PMS'));
+  assert.ok(visited.includes('POST /api/mobile/tasks/16357/progress'));
+  assert.ok(visited.includes('POST /api/mobile/tasks/16357/date-request'));
+  assert.ok(visited.includes('POST /api/mobile/tasks/16357/date-approve'));
+  assert.ok(visited.includes('POST /api/mobile/documents/kickoffs'));
+  assert.ok(visited.includes('GET /api/mobile/tickets/2/sla'));
+});
