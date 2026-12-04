@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: 719eaec3-a8d2-4bb0-82db-d43c8ab83a43
+
+cloudResources:
+  collections:
+    ../postman/collections/PMS Mobile REST APIs: 477430c2-66bf-42bb-a515-c5b9e7008cae
+
+# All resources in the `postman/` folder are automatically registered in Local View.
+# Point to additional files outside the `postman/` folder to register them individually. Example:
+#localResources:
+#  collections:
+#    - ../tests/E2E Test Collection/
