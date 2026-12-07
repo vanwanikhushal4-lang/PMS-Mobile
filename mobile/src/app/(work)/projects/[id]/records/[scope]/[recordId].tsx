@@ -1,18 +1,19 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { AuthError, type Grant } from '../../../../../../scm/auth-api';
-import { authClient } from '../../../../../../scm/auth-config';
-import { documentCapability } from '../../../../../../scm/document-authoring';
-import { isProjectRecordScope, projectRecordSections, projectRecordTitles } from '../../../../../../scm/projects-contract';
-import { useProtectedRead } from '../../../../../../scm/protected-read';
-import { useSession } from '../../../../../../scm/session';
-import { FormMessage, Phase, TextAction } from '../../../../../../ui/Access';
-import { BrandedTopBar } from '../../../../../../ui/Brand';
-import { DetailRecord, Screen, useTypography } from '../../../../../../ui/Primitives';
-import { ProjectAttachmentPanel } from '../../../../../../ui/ProjectAttachmentPanel';
-import { ProjectReviewActions } from '../../../../../../ui/ProjectReviewActions';
-import { createThemedStyles } from '../../../../../../ui/theme';
+import { AuthError } from '../../../../../../domain/errors';
+import type { Grant } from '../../../../../../domain/auth/auth.contract';
+import { apiClient as authClient } from '../../../../../../services/api/client';
+import { documentCapability } from '../../../../../../domain/projects/document-authoring';
+import { isProjectRecordScope, projectRecordSections, projectRecordTitles } from '../../../../../../domain/projects/projects-contract';
+import { useProtectedRead } from '../../../../../../state/useProtectedRead';
+import { useSession } from '../../../../../../state/session';
+import { FormMessage, Phase, TextAction } from '../../../../../../components/reusable/Access';
+import { BrandedTopBar } from '../../../../../../components/reusable/Brand';
+import { DetailRecord, Screen, useTypography } from '../../../../../../components/reusable/Primitives';
+import { ProjectAttachmentPanel } from '../../../../../../components/features/projects/ProjectAttachmentPanel';
+import { ProjectReviewActions } from '../../../../../../components/features/projects/ProjectReviewActions';
+import { createThemedStyles } from '../../../../../../theme/theme';
 
 function routeId(value: unknown) {
   if (typeof value !== 'string' || !/^[1-9]\d{0,9}$/.test(value)) return 0;

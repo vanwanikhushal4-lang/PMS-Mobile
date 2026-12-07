@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { taskSchedule } from '../src/scm/project-schedule.ts';
+import { taskSchedule } from '../src/domain/projects/project-schedule.ts';
 
 test('the timeline sorts legacy and ISO dates while keeping partial ranges visible', () => {
   const tasks = [

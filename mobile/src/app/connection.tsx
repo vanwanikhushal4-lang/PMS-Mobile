@@ -1,12 +1,12 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { connectionConfig } from '../scm/config';
-import { probeScm, type ProbeResult } from '../scm/connection';
-import { BrandedTopBar } from '../ui/Brand';
-import { Action, Icon, Screen, useTypography } from '../ui/Primitives';
-import { useArrival, useReducedMotion } from '../ui/motion';
-import { createThemedStyles, usePalette } from '../ui/theme';
+import { connectionConfig } from '../config/env';
+import { probeServerHealth as probeScm, type ProbeResult } from '../services/api/health.service';
+import { BrandedTopBar } from '../components/reusable/Brand';
+import { Action, Icon, Screen, useTypography } from '../components/reusable/Primitives';
+import { useArrival, useReducedMotion } from '../theme/motion';
+import { createThemedStyles, usePalette } from '../theme/theme';
 
 type CurrentStatus = ProbeResult | { kind: 'idle' | 'checking' | 'invalid' | 'unconfigured' };
 

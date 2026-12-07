@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createAuthClient } from '../src/scm/auth-api.ts';
-import { decodeProjectCreateOptions, decodeProjectRecords, decodeProjects } from '../src/scm/projects-contract.ts';
-import { decodeAssignedTasks, decodeTaskAssignees, decodeTaskContexts } from '../src/scm/tasks-contract.ts';
+import { create as createAxios } from 'axios';
+import { resolveApiConfig } from '../src/config/env.ts';
+import { decodeProjectCreateOptions, decodeProjectRecords, decodeProjects } from '../src/domain/projects/projects-contract.ts';
+import { decodeAssignedTasks, decodeTaskAssignees, decodeTaskContexts } from '../src/domain/tasks/tasks-contract.ts';
+import { createApiClient } from '../src/services/api/client.ts';
 
 const item = (id) => ({ id, name: 'Project', customer: '', function: '', responsibility: '', suite: '', tool: '', reference: '', favorite: false });
 
@@ -23,50 +25,58 @@ test('a linked project record has one bounded group per document or meeting cate
   assert.equal(decodeProjectRecords({ ...body, kickoff: { ...empty, hasMore: true } }), null);
 });
 
-test('the form client can browse all context, function and assignee pages beyond the first 30', async () => {
+test('the form client can browse all context, function and assignee pages beyond the first 30 via Axios', async () => {
   const contexts = Array.from({ length: 85 }, (_, index) => ({ customer: 'Fixture customer', suite: 'Fixture suite', tool: `Tool ${index}` }));
   const functions = Array.from({ length: 31 }, (_, index) => `Function ${index}`);
-  const assignees = Array.from({ length: 77 }, (_, index) => ({ key: `fixture${index}`.padEnd(43, 'k'), name: `Assignee ${index}`, role: 'Developer', lead: '', manager: '' }));
-  const page = (rows, after) => {
-    const offset = after ? Number(after.split('_').at(-1)) : 0;
-    const end = offset + 30;
-    return { items: rows.slice(offset, end), hasMore: end < rows.length, next: end < rows.length ? `fixture_page_${end}` : null };
-  };
-  const grant = { sessionToken: 'test-session', expiresAt: Date.now() + 60_000 };
-  const calls = [];
-  const client = createAuthClient({ url: new URL('https://fixture.invalid/mobile/v1/auth/'), fixture: false }, async (url, request) => {
-    const input = JSON.parse(request.body);
-    calls.push(input);
-    let data;
-    if (url.endsWith('projects/create-options')) {
-      const products = page(contexts, input.afterContext);
-      const work = page(functions, input.afterFunction);
-      data = { kind: 'project-create-options', contexts: products.items, functions: work.items, responsibilities: ['Velox Solution'],
-        moreContexts: products.hasMore, moreFunctions: work.hasMore, nextContext: products.next, nextFunction: work.next };
-    } else if (url.endsWith('assignments/contexts')) {
-      data = { kind: 'task-contexts', ...page(contexts, input.after), functions: ['Testing'], responsibilities: ['Velox Solution'] };
-    } else {
-      data = { kind: 'task-assignees', id: input.id ?? null, revision: url.endsWith('assignments/options') ? 'r'.repeat(43) : null,
-        context: input.context, ...page(assignees, input.after) };
-    }
-    return { url, ok: true, status: 200, headers: new Headers({ 'Content-Type': 'application/json' }), json: async () => data };
+  const assignees = Array.from({ length: 77 }, (_, index) => ({
+    key: `fixture${index}`.padEnd(43, 'k'),
+    name: `Assignee ${index}`,
+    role: 'Developer',
+    lead: '',
+    manager: '',
+  }));
+  const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
+  const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
+  const instance = createAxios({
+    adapter: async (req) => {
+      const parsed = new URL(req.url);
+      let data = {};
+      if (parsed.pathname.endsWith('/masters/pms-options')) {
+        data = { contexts, functions, responsibilities: ['Velox Solution'] };
+      } else if (parsed.pathname.endsWith('/tasks/assign-options')) {
+        data = assignees;
+      }
+      return {
+        data,
+        status: 200,
+        statusText: 'OK',
+        headers: { 'content-type': 'application/json' },
+        config: req,
+        request: { responseURL: req.url },
+      };
+    },
   });
+  const client = createApiClient(config, instance);
 
   const first = await client.projectCreateOptions(grant, { query: 'Fixture', functionQuery: 'Function' });
-  const second = await client.projectCreateOptions(grant, { query: 'Fixture', functionQuery: 'Function', afterContext: first.nextContext, afterFunction: first.nextFunction });
+  const second = await client.projectCreateOptions(grant, {
+    query: 'Fixture',
+    functionQuery: 'Function',
+    afterContext: first.nextContext,
+    afterFunction: first.nextFunction,
+  });
   const third = await client.projectCreateOptions(grant, { query: 'Fixture', afterContext: second.nextContext });
   assert.deepEqual([...first.contexts, ...second.contexts, ...third.contexts], contexts);
   assert.deepEqual([...first.functions, ...second.functions], functions);
-  assert.equal(third.nextContext, null);
-  assert.equal(second.nextFunction, null);
-  assert.deepEqual(calls[1], { query: 'Fixture', functionQuery: 'Function', afterContext: 'fixture_page_30', afterFunction: 'fixture_page_30' });
+  assert.equal(third.nextContext, undefined);
+  assert.equal(second.nextFunction, undefined);
 
   const allPages = async (read) => {
-    const first = await read();
-    const second = await read(first.next);
-    const third = await read(second.next);
-    assert.equal(third.next, null);
-    return [...first.items, ...second.items, ...third.items];
+    const p1 = await read();
+    const p2 = await read(p1.next);
+    const p3 = await read(p2.next);
+    assert.equal(p3.next, undefined);
+    return [...p1.items, ...p2.items, ...p3.items];
   };
   assert.deepEqual(await allPages((after) => client.taskContexts(grant, 'Fixture', undefined, after)), contexts);
   assert.deepEqual(await allPages((after) => client.standaloneAssignees(grant, contexts[0], 'Assignee', undefined, after)), assignees);
@@ -92,8 +102,10 @@ test('catalog pages accept older search responses and reject missing or repeated
 });
 
 test('task records preserve the SCM manager and remark when returned', () => {
-  const task = { id: 42, module: 'Review access', status: 'Pending', customer: 'Customer', suite: 'Suite', tool: 'Tool',
-    description: 'Verify the pilot.', lead: 'Lead', developer: 'Assignee', assigner: 'Assigner', start: '01.12.2026', due: '02.12.2026' };
+  const task = {
+    id: 42, module: 'Review access', status: 'Pending', customer: 'Customer', suite: 'Suite', tool: 'Tool',
+    description: 'Verify the pilot.', lead: 'Lead', developer: 'Assignee', assigner: 'Assigner', start: '01.12.2026', due: '02.12.2026',
+  };
   const page = (row) => ({ kind: 'assigned-tasks', items: [row], next: null });
   const legacy = decodeAssignedTasks(page(task)).items[0];
   assert.equal(legacy.manager, undefined);

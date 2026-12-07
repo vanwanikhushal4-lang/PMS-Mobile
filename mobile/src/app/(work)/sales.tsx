@@ -1,39 +1,40 @@
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
-import { AuthError, type Grant } from '../../scm/auth-api';
-import { authClient, frontendPreview } from '../../scm/auth-config';
-import { useProtectedRead } from '../../scm/protected-read';
-import { canOpenOrders } from '../../scm/orders-contract';
+import { AuthError } from '../../domain/errors';
+import type { Grant } from '../../domain/auth/auth.contract';
+import { apiClient as authClient } from '../../services/api/client';
+import { useProtectedRead } from '../../state/useProtectedRead';
+import { canOpenOrders } from '../../domain/future/orders-contract';
 import {
-  isRevision, revisedKind, salesCapability, salesKinds, salesLabels, salesQueueLabels, salesQueues, salesRoleLabels, salesRoles,
+  isRevision, revisedKind, salesCapability, salesKinds, salesLabels, salesQueueLabels, salesQueues,
   type SalesKey, type SalesKind, type SalesRole,
-} from '../../scm/sales-contract';
-import { useSession } from '../../scm/session';
-import { FormMessage, Phase, SearchField, TextAction } from '../../ui/Access';
-import { WorkspaceHeading } from '../../ui/Brand';
-import { Action, Screen, useTypography } from '../../ui/Primitives';
-import { OrderWorkspace } from '../../ui/OrderWorkspace';
-import { SalesChoice, salesError } from '../../ui/SalesControls';
-import { SalesForm, type SalesFormMode } from '../../ui/SalesForm';
-import { SalesRecord } from '../../ui/SalesRecord';
-import { WorkspaceTabs } from '../../ui/Workspace';
-import { createThemedStyles } from '../../ui/theme';
+} from '../../domain/future/sales-contract';
+import { useSession } from '../../state/session';
+import { FormMessage, Phase, SearchField, TextAction } from '../../components/reusable/Access';
+import { WorkspaceHeading } from '../../components/reusable/Brand';
+import { Action, Screen, useTypography } from '../../components/reusable/Primitives';
+import { OrderWorkspace } from '../../components/features/orders/OrderWorkspace';
+import { SalesChoice, salesError } from '../../components/features/sales/SalesControls';
+import { SalesForm, type SalesFormMode } from '../../components/features/sales/SalesForm';
+import { SalesRecord } from '../../components/features/sales/SalesRecord';
+import { WorkspaceTabs } from '../../components/reusable/Workspace';
+import { createThemedStyles } from '../../theme/theme';
 
 type Surface = { view: 'list' } | { view: 'record'; target: SalesKey } | { view: 'form'; mode: SalesFormMode };
 
 export default function SalesScreen() {
   const { state } = useSession();
   const styles = useStyles();
-  const type = useTypography();
+
   const capabilities = state.kind === 'active' ? state.session.identity.capabilities : [];
   const kinds = salesKinds.filter((kind) => capabilities.includes(salesCapability(kind, 'read')));
   const [selected, setSelected] = useState<SalesKind>('registration');
   const [direction, setDirection] = useState(0);
-  const [previewRole, setPreviewRole] = useState<SalesRole>('author');
+
   const [surface, setSurface] = useState<Surface>({ view: 'list' });
   const kind = kinds.includes(selected) ? selected : kinds[0];
-  const role = frontendPreview ? previewRole : undefined;
+  const role: SalesRole | undefined = undefined;
   if (state.kind !== 'active') return null;
   const canSeeOrders = canOpenOrders(capabilities);
   if (!kind) return canSeeOrders ? <OrderWorkspace /> : null;
@@ -58,11 +59,11 @@ export default function SalesScreen() {
               setSurface({ view: 'list' });
             }} />)}
         </View>
-        {role ? <View style={styles.group}>
-          <Text style={type.caption}>Preview role</Text>
-          <View style={styles.choices}>{salesRoles.map((value, index) => <SalesChoice key={value} label={salesRoleLabels[index]}
-            selected={value === role} testID={'sales-role-' + value} onPress={() => setPreviewRole(value)} />)}</View>
-        </View> : null}
+
+
+
+
+
       </> : null}
       {surface.view === 'form' ? <SalesForm key={surface.mode.kind + '-' + surface.mode.operation + '-' + surface.mode.record?.id}
         mode={surface.mode} role={role} cancel={() => cancelForm(surface.mode)} onSaved={open} />
@@ -82,8 +83,9 @@ export default function SalesScreen() {
 }
 
 function SalesRegister({ kind, role, open }: { kind: SalesKind; role?: SalesRole; open: (target: SalesKey) => void }) {
-  const type = useTypography();
+
   const styles = useStyles();
+  const type = useTypography();
   const [selection, setSelection] = useState<{ role?: SalesRole; position: number }>();
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');

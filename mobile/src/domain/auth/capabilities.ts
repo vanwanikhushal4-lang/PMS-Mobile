@@ -1,0 +1,84 @@
+import { asRecord, firstStr } from '../common/parsers.ts';
+import { AuthError } from '../errors.ts';
+import { helpdeskAccess } from '../helpdesk/helpdesk-contract.ts';
+import type { Profile } from '../projects/projects-contract.ts';
+import type { Identity } from './auth.contract.ts';
+
+const capabilityPattern = /^[a-z][a-z0-9_.:-]{0,95}$/;
+
+export function isManagingDirector(role: string): boolean {
+  return role.trim().toLowerCase() === 'md';
+}
+
+export function mapMobileCapabilities(role: string, permissions: readonly string[]): string[] {
+  const caps = new Set<string>(permissions.filter((entry) => capabilityPattern.test(entry)));
+  const normalizedRole = role.trim().toLowerCase();
+  const normalizedPerms = new Set(permissions.map((entry) => entry.trim().toLowerCase()));
+  const hasPerm = (...names: string[]) => names.some((name) => normalizedPerms.has(name));
+
+  // Map backend sidebar/module permissions and roles into native tab & action capabilities.
+  const hasPms = normalizedPerms.size === 0 || hasPerm('home', 'pms', 'projects', 'tasks', 'dashboard', 'requirement_documents', 'kickoff');
+  if (hasPms) {
+    for (const cap of [
+      'projects.read', 'projects.create', 'projects.requirement-author', 'projects.understanding-author',
+      'projects.kickoff-register', 'projects.kickoff-schedule',
+      'tasks.assigned-by-me', 'tasks.create', 'tasks.create-standalone', 'tasks.dates.request-revision',
+    ]) caps.add(cap);
+  }
+  if (normalizedRole === 'md' || normalizedRole === 'admin' || hasPerm('requirement_documents', 'md', 'admin')) {
+    caps.add('projects.requirement-review');
+    caps.add('projects.understanding-review');
+  }
+  if (normalizedRole === 'head_projects' || normalizedRole === 'head projects' || normalizedRole === 'project_head') {
+    caps.add('projects.understanding-review');
+  }
+  if (normalizedRole === 'sales_initiator' || normalizedRole === 'sales initiator' || normalizedRole === 'sales') {
+    caps.add('projects.requirements-submitted');
+  }
+  if (normalizedPerms.size === 0 || hasPerm('home', 'helpdesk', 'tickets', 'support', 'service')) {
+    caps.add(helpdeskAccess.incidents);
+    caps.add(helpdeskAccess.create);
+    if (normalizedRole !== 'requester' && normalizedRole !== 'client' && normalizedRole !== 'customer') {
+      caps.add(helpdeskAccess.staff);
+    }
+  }
+  return [...caps];
+}
+
+export function decodeMobileIdentity(item: Record<string, unknown>): Identity {
+  const source = asRecord(item.user) ?? asRecord(item.identity) ?? item;
+  const rawPerms = Array.isArray(source.permissions) ? source.permissions
+    : Array.isArray(source.capabilities) ? source.capabilities
+      : Array.isArray(item.permissions) ? item.permissions : [];
+  const permissions = rawPerms.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0);
+  const username = firstStr(source, ['username', 'userId', 'loginId'], firstStr(item, ['username']));
+  const displayName = firstStr(source, ['fullname', 'fullName', 'displayName', 'name'], username);
+  const companyCode = firstStr(source, ['companyCode', 'company_code'], firstStr(item, ['companyCode']));
+  const companyName = firstStr(source, ['company', 'companyName', 'company_name'], companyCode || 'SCM');
+  const role = firstStr(source, ['role', 'userRole'], 'User');
+  const designation = firstStr(source, ['designation', 'title'], '');
+  if (!username || !companyCode) throw new AuthError('bad-response');
+  return {
+    username,
+    displayName: displayName || username,
+    companyCode,
+    companyName,
+    role,
+    designation,
+    capabilities: mapMobileCapabilities(role, permissions),
+  };
+}
+
+export function decodeMobileProfile(item: Record<string, unknown>): Profile {
+  const source = asRecord(item.user) ?? asRecord(item.profile) ?? item;
+  const branch = firstStr(source, ['branch', 'branchName']);
+  return {
+    email: firstStr(source, ['email', 'emailId', 'workEmail']),
+    phone: firstStr(source, ['phone', 'mobile', 'mobileNo', 'contactNo']),
+    location: firstStr(source, ['location']),
+    site: firstStr(source, ['site']),
+    department: firstStr(source, ['department', 'dept']),
+    subdepartment: firstStr(source, ['subdepartment', 'subDepartment', 'subDept']),
+    ...(branch ? { branch } : {}),
+  };
+}

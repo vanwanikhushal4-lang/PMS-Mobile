@@ -1,19 +1,18 @@
 import { Tabs } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
-import { Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { frontendPreview } from '../../scm/auth-config';
-import { useSession } from '../../scm/session';
-import { canOpenSales } from '../../scm/sales-contract';
-import { canOpenOrders } from '../../scm/orders-contract';
-import { canOpenSpecialist } from '../../scm/specialist-contract';
-import { taskActivityRead } from '../../scm/task-register';
-import { hasServiceTab } from '../../scm/workspace-contract';
-import { isManagingDirector } from '../../scm/md-home';
-import { hasNativeGlass, NativeTabBar } from '../../ui/Glass';
-import { Icon } from '../../ui/Primitives';
-import { useReducedMotion } from '../../ui/motion';
-import { usePalette } from '../../ui/theme';
+import { View } from 'react-native';
+
+import { useSession } from '../../state/session';
+import { canOpenSales } from '../../domain/future/sales-contract';
+import { canOpenOrders } from '../../domain/future/orders-contract';
+import { canOpenSpecialist } from '../../domain/future/specialist-contract';
+import { taskActivityRead } from '../../domain/tasks/task-register';
+import { hasServiceTab } from '../../domain/helpdesk/workspace-contract';
+import { isManagingDirector } from '../../domain/projects/md-home';
+import { hasNativeGlass, NativeTabBar } from '../../components/reusable/Glass';
+import { Icon } from '../../components/reusable/Primitives';
+import { useReducedMotion } from '../../theme/motion';
+import { usePalette } from '../../theme/theme';
 
 export default function WorkLayout() {
   const color = usePalette();
@@ -56,7 +55,7 @@ export default function WorkLayout() {
     </NativeTabBar.Provider>;
   }
   return <View style={{ flex: 1 }}>
-    <Tabs safeAreaInsets={frontendPreview ? { bottom: 0 } : undefined} screenOptions={{
+    <Tabs screenOptions={{
     headerShown: false,
     animation: reduced ? 'none' : 'fade',
     tabBarActiveTintColor: color.blue,
@@ -87,8 +86,5 @@ export default function WorkLayout() {
     <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarButtonTestID: 'tab-profile',
       tabBarIcon: ({ color }) => <Icon name="profile" tint={color} size={23} /> }} />
     </Tabs>
-    {frontendPreview ? <SafeAreaView edges={['bottom']} style={{ backgroundColor: color.raised, paddingHorizontal: 16, paddingTop: 8 }}>
-      <Text style={{ color: color.subtle, fontSize: 12, textAlign: 'center' }}>Frontend preview · Sample data · Resets on reload</Text>
-    </SafeAreaView> : null}
   </View>;
 }

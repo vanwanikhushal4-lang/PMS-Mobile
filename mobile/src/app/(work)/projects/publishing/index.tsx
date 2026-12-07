@@ -1,14 +1,15 @@
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
-import { AuthError, type Grant } from '../../../../scm/auth-api';
-import { authClient } from '../../../../scm/auth-config';
-import { useProtectedRead } from '../../../../scm/protected-read';
-import type { PublishCustomer, PublishPath } from '../../../../scm/publishing-contract';
-import { FormMessage, Phase, SearchField, TextAction } from '../../../../ui/Access';
-import { WorkspaceHeading } from '../../../../ui/Brand';
-import { Action, Icon, Screen, useTypography } from '../../../../ui/Primitives';
-import { createThemedStyles, usePalette } from '../../../../ui/theme';
+import { AuthError } from '../../../../domain/errors';
+import type { Grant } from '../../../../domain/auth/auth.contract';
+import { apiClient as authClient } from '../../../../services/api/client';
+import { useProtectedRead } from '../../../../state/useProtectedRead';
+import type { PublishCustomer, PublishPath } from '../../../../domain/projects/publishing-contract';
+import { FormMessage, Phase, SearchField, TextAction } from '../../../../components/reusable/Access';
+import { WorkspaceHeading } from '../../../../components/reusable/Brand';
+import { Action, Icon, Screen, useTypography } from '../../../../components/reusable/Primitives';
+import { createThemedStyles, usePalette } from '../../../../theme/theme';
 
 const levels = ['Function', 'Product suite', 'Tool', 'Customer', 'Purchase orders'];
 

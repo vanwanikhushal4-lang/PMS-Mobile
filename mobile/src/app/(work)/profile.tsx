@@ -1,21 +1,22 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import type { ContactChannel } from '../../scm/account-contract';
-import { canOpenAdmin } from '../../scm/admin-contract';
-import { AuthError } from '../../scm/auth-api';
-import { authClient, authConfig } from '../../scm/auth-config';
-import type { Identity } from '../../scm/auth-contract';
-import { canOpenHelpdesk } from '../../scm/helpdesk-contract';
-import type { Profile as ProfileRecord } from '../../scm/projects-contract';
-import { canOpenReports } from '../../scm/reports-contract';
-import { useSession } from '../../scm/session';
-import { useProtectedRead } from '../../scm/protected-read';
-import { hasServiceTab } from '../../scm/workspace-contract';
-import { Field, FormMessage, Phase, TextAction } from '../../ui/Access';
-import { AccountActivityPanel, ContactEditor, LoginHistory } from '../../ui/AccountAccess';
-import { AppearanceSwitch } from '../../ui/AppearanceSwitch';
-import { WorkspaceHeading } from '../../ui/Brand';
-import { Action, DetailRecord, Screen, useTypography } from '../../ui/Primitives';
+import type { ContactChannel } from '../../domain/future/account-contract';
+import { canOpenAdmin } from '../../domain/future/admin-contract';
+import { AuthError } from '../../domain/errors';
+import { apiClient as authClient } from '../../services/api/client';
+import { apiConfig as authConfig } from '../../config/env';
+import type { Identity } from '../../domain/auth/auth.contract';
+import { canOpenHelpdesk } from '../../domain/helpdesk/helpdesk-contract';
+import type { Profile as ProfileRecord } from '../../domain/projects/projects-contract';
+import { canOpenReports } from '../../domain/future/reports-contract';
+import { useSession } from '../../state/session';
+import { useProtectedRead } from '../../state/useProtectedRead';
+import { hasServiceTab } from '../../domain/helpdesk/workspace-contract';
+import { Field, FormMessage, Phase, TextAction } from '../../components/reusable/Access';
+import { AccountActivityPanel, ContactEditor, LoginHistory } from '../../components/features/account/AccountAccess';
+import { AppearanceSwitch } from '../../components/reusable/AppearanceSwitch';
+import { WorkspaceHeading } from '../../components/reusable/Brand';
+import { Action, DetailRecord, Screen, useTypography } from '../../components/reusable/Primitives';
 import { StyleSheet, Text, View } from 'react-native';
 
 export default function ProfileScreen() {

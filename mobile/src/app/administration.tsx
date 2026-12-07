@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { canOpenAdmin } from '../scm/admin-contract';
-import { useSession } from '../scm/session';
-import { AdminWorkspace } from '../ui/AdminWorkspace';
+import { canOpenAdmin } from '../domain/future/admin-contract';
+import { useSession } from '../state/session';
+import { AdminWorkspace } from '../components/features/admin/AdminWorkspace';
 
 export default function AdministrationScreen() {
   const { state } = useSession();
