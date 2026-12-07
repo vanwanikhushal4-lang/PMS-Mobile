@@ -39,3 +39,12 @@ yarn-error.*
 
 # Android is generated on demand. The PMS iOS workspace is checked in.
 /android
+
+# IDE files
+.idea/
+*.iml
+
+# Environment files
+.env
+.env.*
+!.env.example
