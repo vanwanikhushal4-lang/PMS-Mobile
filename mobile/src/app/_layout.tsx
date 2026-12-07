@@ -1,15 +1,15 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
-import { GlassProvider } from '../ui/Glass';
-import { MotionProvider, useReducedMotion } from '../ui/motion';
-import { AppAppearanceProvider, useAppAppearance, usePalette } from '../ui/theme';
-import { SessionProvider, useSession } from '../scm/session';
-import { canOpenOrders } from '../scm/orders-contract';
-import { canOpenHelpdesk } from '../scm/helpdesk-contract';
-import { canOpenServices } from '../scm/service-contract';
-import { canOpenAdmin } from '../scm/admin-contract';
-import { canOpenReports } from '../scm/reports-contract';
+import { GlassProvider } from '../components/reusable/Glass';
+import { MotionProvider, useReducedMotion } from '../theme/motion';
+import { AppAppearanceProvider, useAppAppearance, usePalette } from '../theme/theme';
+import { SessionProvider, useSession } from '../state/session';
+import { canOpenOrders } from '../domain/future/orders-contract';
+import { canOpenHelpdesk } from '../domain/helpdesk/helpdesk-contract';
+import { canOpenServices } from '../domain/future/service-contract';
+import { canOpenAdmin } from '../domain/future/admin-contract';
+import { canOpenReports } from '../domain/future/reports-contract';
 
 function Routes() {
   const { mode } = useAppAppearance();

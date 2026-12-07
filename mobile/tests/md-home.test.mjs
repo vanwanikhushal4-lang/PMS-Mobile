@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AuthError } from '../src/scm/auth-api.ts';
-import { isManagingDirector, readMdHome } from '../src/scm/md-home.ts';
+import { AuthError } from '../src/domain/errors.ts';
+import { isManagingDirector, readMdHome } from '../src/domain/projects/md-home.ts';
 
 const grant = { sessionToken: 'fixture', expiresAt: 1 };
 const signal = new AbortController().signal;

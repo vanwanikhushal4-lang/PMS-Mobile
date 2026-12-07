@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decodeAuthStep } from '../src/scm/auth-contract.ts';
+import { decodeAuthStep } from '../src/domain/auth/auth.contract.ts';
 
 const now = 1_790_000_000_000;
 const expiresAt = now + 2 * 60 * 1000;

@@ -1,12 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from 'react-native';
-import { documentCapability } from '../../../../../scm/document-authoring';
-import { projectRecordTitles } from '../../../../../scm/projects-contract';
-import { useSession } from '../../../../../scm/session';
-import { TextAction } from '../../../../../ui/Access';
-import { BrandedTopBar } from '../../../../../ui/Brand';
-import { DocumentAuthoring } from '../../../../../ui/DocumentAuthoring';
-import { Screen, useTypography } from '../../../../../ui/Primitives';
+import { documentCapability } from '../../../../../domain/projects/document-authoring';
+import { projectRecordTitles } from '../../../../../domain/projects/projects-contract';
+import { useSession } from '../../../../../state/session';
+import { TextAction } from '../../../../../components/reusable/Access';
+import { BrandedTopBar } from '../../../../../components/reusable/Brand';
+import { DocumentAuthoring } from '../../../../../components/features/projects/DocumentAuthoring';
+import { Screen, useTypography } from '../../../../../components/reusable/Primitives';
 
 function recordNumber(value: unknown) {
   return typeof value === 'string' && /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2_147_483_647 ? Number(value) : undefined;
