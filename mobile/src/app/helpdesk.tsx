@@ -1,8 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { canOpenHelpdesk, deskId, deskKind, deskReference, deskSectionCapabilities, type DeskSection, type TicketTarget } from '../scm/helpdesk-contract';
-import { useSession } from '../scm/session';
-import { hasServiceTab } from '../scm/workspace-contract';
-import { HelpdeskWorkspace } from '../ui/HelpdeskWorkspace';
+import { canOpenHelpdesk, deskId, deskKind, deskReference, deskSectionCapabilities, type DeskSection, type TicketTarget } from '../domain/helpdesk/helpdesk-contract';
+import { useSession } from '../state/session';
+import { hasServiceTab } from '../domain/helpdesk/workspace-contract';
+import { HelpdeskWorkspace } from '../components/features/helpdesk/HelpdeskWorkspace';
 
 export default function HelpdeskScreen() {
   const { state } = useSession();

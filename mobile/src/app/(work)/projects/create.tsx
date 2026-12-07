@@ -1,16 +1,18 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
-import { AuthError, submissionKey, type Grant } from '../../../scm/auth-api';
-import { authClient } from '../../../scm/auth-config';
-import { useProtectedRead } from '../../../scm/protected-read';
-import { useSession } from '../../../scm/session';
-import type { TaskContext } from '../../../scm/tasks-contract';
-import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from '../../../ui/Access';
-import { WorkspaceHeading } from '../../../ui/Brand';
-import { CatalogPageActions, useCatalogPages } from '../../../ui/CatalogPages';
-import { Action, DetailRecord, Icon, Screen, useTypography } from '../../../ui/Primitives';
-import { createThemedStyles, usePalette } from '../../../ui/theme';
+import { AuthError } from '../../../domain/errors';
+import type { Grant } from '../../../domain/auth/auth.contract';
+import { submissionKey } from '../../../domain/common/parsers';
+import { apiClient as authClient } from '../../../services/api/client';
+import { useProtectedRead } from '../../../state/useProtectedRead';
+import { useSession } from '../../../state/session';
+import type { TaskContext } from '../../../domain/tasks/tasks-contract';
+import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from '../../../components/reusable/Access';
+import { WorkspaceHeading } from '../../../components/reusable/Brand';
+import { CatalogPageActions, useCatalogPages } from '../../../components/reusable/CatalogPages';
+import { Action, DetailRecord, Icon, Screen, useTypography } from '../../../components/reusable/Primitives';
+import { createThemedStyles, usePalette } from '../../../theme/theme';
 
 const steps = ['Product', 'Function', 'Details', 'Review'];
 

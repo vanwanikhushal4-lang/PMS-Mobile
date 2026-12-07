@@ -1,17 +1,17 @@
 import { Redirect, useRouter } from 'expo-router';
 import { Animated, Text, View } from 'react-native';
-import { useSession } from '../scm/session';
-import { canOpenSpecialist } from '../scm/specialist-contract';
-import { canOpenSales } from '../scm/sales-contract';
-import { canOpenOrders } from '../scm/orders-contract';
-import { taskActivityRead } from '../scm/task-register';
-import { hasServiceTab } from '../scm/workspace-contract';
-import { isManagingDirector } from '../scm/md-home';
-import { FormMessage, TextAction } from '../ui/Access';
-import { VeloxMark } from '../ui/Brand';
-import { Action, Screen, useTypography } from '../ui/Primitives';
-import { useArrival } from '../ui/motion';
-import { createThemedStyles } from '../ui/theme';
+import { useSession } from '../state/session';
+import { canOpenSpecialist } from '../domain/future/specialist-contract';
+import { canOpenSales } from '../domain/future/sales-contract';
+import { canOpenOrders } from '../domain/future/orders-contract';
+import { taskActivityRead } from '../domain/tasks/task-register';
+import { hasServiceTab } from '../domain/helpdesk/workspace-contract';
+import { isManagingDirector } from '../domain/projects/md-home';
+import { FormMessage, TextAction } from '../components/reusable/Access';
+import { VeloxMark } from '../components/reusable/Brand';
+import { Action, Screen, useTypography } from '../components/reusable/Primitives';
+import { useArrival } from '../theme/motion';
+import { createThemedStyles } from '../theme/theme';
 
 export default function WelcomeScreen() {
   const styles = useStyles();

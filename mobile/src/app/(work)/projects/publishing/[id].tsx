@@ -1,18 +1,19 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
-import { AuthError, type Grant } from '../../../../scm/auth-api';
-import { authClient } from '../../../../scm/auth-config';
-import { useProtectedRead } from '../../../../scm/protected-read';
-import { canOpenOrders } from '../../../../scm/orders-contract';
-import { useSession } from '../../../../scm/session';
-import { FormMessage, Phase, TextAction } from '../../../../ui/Access';
-import { BrandedTopBar } from '../../../../ui/Brand';
-import { Action, DetailRecord, Screen, useTypography } from '../../../../ui/Primitives';
-import { PublishedFormC, PublishedOrderTasks } from '../../../../ui/PublishedOrderPanels';
-import { ProjectAttachmentPanel } from '../../../../ui/ProjectAttachmentPanel';
-import { WorkspaceTabs } from '../../../../ui/Workspace';
-import { createThemedStyles } from '../../../../ui/theme';
+import { AuthError } from '../../../../domain/errors';
+import type { Grant } from '../../../../domain/auth/auth.contract';
+import { apiClient as authClient } from '../../../../services/api/client';
+import { useProtectedRead } from '../../../../state/useProtectedRead';
+import { canOpenOrders } from '../../../../domain/future/orders-contract';
+import { useSession } from '../../../../state/session';
+import { FormMessage, Phase, TextAction } from '../../../../components/reusable/Access';
+import { BrandedTopBar } from '../../../../components/reusable/Brand';
+import { Action, DetailRecord, Screen, useTypography } from '../../../../components/reusable/Primitives';
+import { PublishedFormC, PublishedOrderTasks } from '../../../../components/features/projects/PublishedOrderPanels';
+import { ProjectAttachmentPanel } from '../../../../components/features/projects/ProjectAttachmentPanel';
+import { WorkspaceTabs } from '../../../../components/reusable/Workspace';
+import { createThemedStyles } from '../../../../theme/theme';
 
 const tabs = ['Order', 'Form C', 'Tasks', 'Files'];
 
