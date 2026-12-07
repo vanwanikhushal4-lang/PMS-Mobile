@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { canOpenReports } from '../scm/reports-contract';
-import { useSession } from '../scm/session';
-import { ReportsWorkspace } from '../ui/ReportsWorkspace';
+import { canOpenReports } from '../domain/future/reports-contract';
+import { useSession } from '../state/session';
+import { ReportsWorkspace } from '../components/features/reports/ReportsWorkspace';
 
 export default function ReportsScreen() {
   const { state } = useSession();

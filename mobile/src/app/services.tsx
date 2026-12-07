@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { deskId } from '../scm/helpdesk-contract';
-import { canOpenServices, isFormKind, serviceSections, type ServiceSection, type ServiceTarget } from '../scm/service-contract';
-import { useSession } from '../scm/session';
-import { hasServiceTab } from '../scm/workspace-contract';
-import { ServiceWorkspace } from '../ui/ServiceWorkspace';
+import { deskId } from '../domain/helpdesk/helpdesk-contract';
+import { canOpenServices, isFormKind, serviceSections, type ServiceSection, type ServiceTarget } from '../domain/future/service-contract';
+import { useSession } from '../state/session';
+import { hasServiceTab } from '../domain/helpdesk/workspace-contract';
+import { ServiceWorkspace } from '../components/features/services/ServiceWorkspace';
 
 export default function ServicesScreen() {
   const { state } = useSession();

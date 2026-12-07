@@ -1,16 +1,16 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { I18nManager, StyleSheet, Text, View } from 'react-native';
-import { AuthError } from '../../scm/auth-api';
-import { authClient } from '../../scm/auth-config';
-import { deskReference, deskSectionCapabilities, deskSectionLabels, helpdeskAccess, type DeskSection } from '../../scm/helpdesk-contract';
-import { canOpenServices } from '../../scm/service-contract';
-import { useSession } from '../../scm/session';
-import { useProtectedRead } from '../../scm/protected-read';
-import { FormMessage, Phase, TextAction } from '../../ui/Access';
-import { WorkspaceHeading } from '../../ui/Brand';
-import { Screen, useTypography } from '../../ui/Primitives';
-import { IncidentActivityList, IncidentOverview, WorkspaceTabs } from '../../ui/Workspace';
+import { AuthError } from '../../domain/errors';
+import { apiClient as authClient } from '../../services/api/client';
+import { deskReference, deskSectionCapabilities, deskSectionLabels, helpdeskAccess, type DeskSection } from '../../domain/helpdesk/helpdesk-contract';
+import { canOpenServices } from '../../domain/future/service-contract';
+import { useSession } from '../../state/session';
+import { useProtectedRead } from '../../state/useProtectedRead';
+import { FormMessage, Phase, TextAction } from '../../components/reusable/Access';
+import { WorkspaceHeading } from '../../components/reusable/Brand';
+import { Screen, useTypography } from '../../components/reusable/Primitives';
+import { IncidentActivityList, IncidentOverview, WorkspaceTabs } from '../../components/reusable/Workspace';
 
 const sections = ['Incidents', 'Activity'] as const;
 const readIncidents: NonNullable<typeof authClient>['workspace'] = (grant, signal) => {

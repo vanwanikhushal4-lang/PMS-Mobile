@@ -1,16 +1,17 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Keyboard, Text, View } from 'react-native';
-import { AuthError } from '../scm/auth-api';
-import { authClient, authConfig } from '../scm/auth-config';
-import type { AuthStep } from '../scm/auth-contract';
-import { useSession } from '../scm/session';
-import { AccessRail, Field, FormMessage, Phase, TextAction } from '../ui/Access';
-import { BrandedTopBar } from '../ui/Brand';
-import { Action, Icon, Screen, useTypography } from '../ui/Primitives';
-import { SetupCode } from '../ui/SetupCode';
-import { useArrival } from '../ui/motion';
-import { createThemedStyles } from '../ui/theme';
+import { AuthError } from '../domain/errors';
+import { apiClient as authClient } from '../services/api/client';
+import { apiConfig as authConfig } from '../config/env';
+import type { AuthStep } from '../domain/auth/auth.contract';
+import { useSession } from '../state/session';
+import { AccessRail, Field, FormMessage, Phase, TextAction } from '../components/reusable/Access';
+import { BrandedTopBar } from '../components/reusable/Brand';
+import { Action, Icon, Screen, useTypography } from '../components/reusable/Primitives';
+import { SetupCode } from '../components/reusable/SetupCode';
+import { useArrival } from '../theme/motion';
+import { createThemedStyles } from '../theme/theme';
 
 type Pending = Extract<AuthStep, { kind: 'challenge' | 'enrollment' }>;
 type Stage = { kind: 'account' } | { kind: 'recover' } | { kind: 'reset-done' }
@@ -82,7 +83,7 @@ export default function SignInScreen() {
     }
   }
 
-  const mobileApi = !!authConfig?.mobileApiUrl;
+  const mobileApi = true;
 
   function submit() {
     const client = authClient;
@@ -109,9 +110,9 @@ export default function SignInScreen() {
       }
       if (stage.kind === 'reset-done') return;
       const result = stage.kind === 'recover' ? await client.startRecovery({ ...account, channel }, signal)
-        : stage.kind === 'recover-code' ? await client.verifyRecovery(stage.id, code, signal)
-        : stage.kind === 'reset' && mobileApi ? await client.resetMobilePassword({ ...account, otp: code, newPassword: password, confirmPassword: confirm }, signal)
-        : 'grant' in stage ? await client.completeRecovery(stage.grant, password, signal) : null;
+        : stage.kind === 'reset' ? await client.resetMobilePassword({ ...account, otp: code, newPassword: password, confirmPassword: confirm }, signal) : null;
+
+
       if (signal.aborted || !result) return;
       if (result.kind === 'rejected') { if (result.reason === 'expired') move({ kind: 'recover' }); setMessage(failure(result.reason)); }
       else if (stage.kind === 'recover' && result.kind === 'recovery-sent') {
@@ -156,7 +157,7 @@ export default function SignInScreen() {
       <BrandedTopBar>
         <TextAction label="Back to PMS" testID="auth-back" onPress={() => router.replace('/')} />
       </BrandedTopBar>
-      {authConfig?.fixture && <View style={styles.environment}><Icon name="lock" /><Text style={type.caption}>Local test server · Use a test account</Text></View>}
+
       {authConfig?.lanHttp && <View style={styles.environment}><Icon name="link" /><Text style={type.caption}>SCM on your local network</Text></View>}
       {authClient && <AccessRail labels={recovery ? ['Account', 'Recovery code', 'New password'] : ['Account', 'Verification']} index={stageIndex} />}
     </Animated.View>
@@ -180,7 +181,7 @@ export default function SignInScreen() {
       </View>}
       {message ? <FormMessage message={message} /> : null}
       <Action label={busy ? 'Please wait…' : action} testID="auth-submit" busy={busy} onPress={stage.kind === 'reset-done' ? () => move({ kind: 'account' }) : submit} />
-      {stage.kind === 'account' && !authConfig?.iosAuthUrl && <TextAction label="Forgot your password?" testID="auth-recover" disabled={busy} onPress={() => move({ kind: 'recover' })} />}
+      {stage.kind === 'account' && <TextAction label="Forgot your password?" testID="auth-recover" disabled={busy} onPress={() => move({ kind: 'recover' })} />}
       {stage.kind !== 'account' && stage.kind !== 'reset-done' && <View style={styles.links}>
         {stage.kind === 'mfa' && stage.pending.kind === 'challenge' && stage.pending.canResend && <TextAction label="Send another code" testID="auth-resend" disabled={busy} onPress={resend} />}
         <TextAction label="Start over" testID="auth-start-over" disabled={busy} onPress={() => move({ kind: 'account' })} />

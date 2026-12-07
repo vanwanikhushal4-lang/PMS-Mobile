@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decodeWorkspace, hasServiceTab } from '../src/scm/workspace-contract.ts';
+import { decodeWorkspace, hasServiceTab } from '../src/domain/helpdesk/workspace-contract.ts';
 
 const status = { status: 'Assigned', count: 2 };
 const update = { incidentId: 'INC-381', status: 'Assigned', date: '2026-11-03T09:18:00', message: null };

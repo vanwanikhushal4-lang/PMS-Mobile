@@ -1,14 +1,15 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Text, View } from 'react-native';
-import { openGeneratedFile } from '../../../scm/attachment-transfer';
-import { AuthError, type Grant } from '../../../scm/auth-api';
-import { authClient } from '../../../scm/auth-config';
-import { useProtectedRead } from '../../../scm/protected-read';
-import { useSession } from '../../../scm/session';
-import { FormMessage, Phase, SearchField, TextAction } from '../../../ui/Access';
-import { BrandedTopBar } from '../../../ui/Brand';
-import { Action, DetailRecord, Screen, useTypography } from '../../../ui/Primitives';
+import { openGeneratedFile } from '../../../services/files/file-transfer';
+import { AuthError } from '../../../domain/errors';
+import type { Grant } from '../../../domain/auth/auth.contract';
+import { apiClient as authClient } from '../../../services/api/client';
+import { useProtectedRead } from '../../../state/useProtectedRead';
+import { useSession } from '../../../state/session';
+import { FormMessage, Phase, SearchField, TextAction } from '../../../components/reusable/Access';
+import { BrandedTopBar } from '../../../components/reusable/Brand';
+import { Action, DetailRecord, Screen, useTypography } from '../../../components/reusable/Primitives';
 
 const exports = {
   pdf: { name: 'scheduled-kickoffs.pdf', mimeType: 'application/pdf' },

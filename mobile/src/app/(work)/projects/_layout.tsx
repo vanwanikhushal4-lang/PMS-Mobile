@@ -1,7 +1,7 @@
 import { Redirect, Stack } from 'expo-router';
-import { useSession } from '../../../scm/session';
-import { useReducedMotion } from '../../../ui/motion';
-import { usePalette } from '../../../ui/theme';
+import { useSession } from '../../../state/session';
+import { useReducedMotion } from '../../../theme/motion';
+import { usePalette } from '../../../theme/theme';
 
 export default function ProjectsLayout() {
   const color = usePalette();

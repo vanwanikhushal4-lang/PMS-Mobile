@@ -1,15 +1,16 @@
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Keyboard, StyleSheet, Text, View } from 'react-native';
-import { AuthError, type Grant } from '../../../scm/auth-api';
-import { authClient } from '../../../scm/auth-config';
-import { useProtectedRead } from '../../../scm/protected-read';
-import { useSession } from '../../../scm/session';
-import { FormMessage, Phase, SearchField, TextAction } from '../../../ui/Access';
-import { WorkspaceHeading } from '../../../ui/Brand';
-import { Action, Screen, useTypography } from '../../../ui/Primitives';
-import { ProjectRow } from '../../../ui/Projects';
-import { WorkspaceTabs } from '../../../ui/Workspace';
+import { AuthError } from '../../../domain/errors';
+import type { Grant } from '../../../domain/auth/auth.contract';
+import { apiClient as authClient } from '../../../services/api/client';
+import { useProtectedRead } from '../../../state/useProtectedRead';
+import { useSession } from '../../../state/session';
+import { FormMessage, Phase, SearchField, TextAction } from '../../../components/reusable/Access';
+import { WorkspaceHeading } from '../../../components/reusable/Brand';
+import { Action, Screen, useTypography } from '../../../components/reusable/Primitives';
+import { ProjectRow } from '../../../components/features/projects/Projects';
+import { WorkspaceTabs } from '../../../components/reusable/Workspace';
 
 const folders = ['All projects', 'Saved'] as const;
 

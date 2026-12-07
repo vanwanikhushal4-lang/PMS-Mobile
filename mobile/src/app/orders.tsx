@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { canOpenOrders, orderId } from '../scm/orders-contract';
-import { useSession } from '../scm/session';
-import { OrderWorkspace } from '../ui/OrderWorkspace';
+import { canOpenOrders, orderId } from '../domain/future/orders-contract';
+import { useSession } from '../state/session';
+import { OrderWorkspace } from '../components/features/orders/OrderWorkspace';
 
 export default function OrdersScreen() {
   const { state } = useSession();
