@@ -1,6 +1,6 @@
 import { useEffect, useState, type PropsWithChildren } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
-import { Icon } from './Primitives';
+import { Icon, useScrollToFocusedInput } from './Primitives';
 import { GlassLayer, useGlassControls } from './Glass';
 import { useReducedMotion } from '../../theme/motion';
 import { createThemedStyles, usePalette } from '../../theme/theme';
@@ -48,6 +48,7 @@ export function Field({ label, secret = false, ...props }: TextInputProps & { la
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotion();
+  const scrollToFocusedInput = useScrollToFocusedInput();
   const [shown, setShown] = useState(false);
   const [focus] = useState(() => new Animated.Value(0));
   useEffect(() => () => { focus.stopAnimation(); }, [focus]);
@@ -63,7 +64,7 @@ export function Field({ label, secret = false, ...props }: TextInputProps & { la
       <TextInput placeholderTextColor={color.subtle} selectionColor={color.blue} autoCapitalize="none" autoCorrect={false}
         {...props} accessibilityLabel={label} secureTextEntry={secret && !shown}
         style={[styles.input, props.style]}
-        onFocus={(event) => { focusBorder(true); props.onFocus?.(event); }}
+        onFocus={(event) => { focusBorder(true); if (scrollToFocusedInput) requestAnimationFrame(scrollToFocusedInput); props.onFocus?.(event); }}
         onBlur={(event) => { focusBorder(false); props.onBlur?.(event); }} />
       {secret && <Pressable accessibilityRole="button" accessibilityLabel={shown ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
         style={({ pressed }) => [styles.iconButton, pressed && styles.dim]} onPress={() => setShown((value) => !value)}>
