@@ -1,5 +1,5 @@
-import { useContext, useEffect, useState, type PropsWithChildren } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
+import { Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ColorValue } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { GlassLayer, NativeTabBar, useGlassControls } from './Glass';
@@ -32,22 +32,84 @@ export function Icon({ name, size = 18, tint, filled = false }: { name: 'arrow' 
   </Svg>;
 }
 
+const ScrollToFocusedInput = createContext<(() => void) | null>(null);
+
+export function useScrollToFocusedInput() {
+  return useContext(ScrollToFocusedInput);
+}
+
 export function Screen({ children, keyboard = false, workspace = false }: PropsWithChildren<{ keyboard?: boolean; workspace?: boolean }>) {
   const styles = useStyles();
   const nativeTabBar = useContext(NativeTabBar);
   const { bottom } = useSafeAreaInsets();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const viewportHeight = useRef(0);
+  const scrollY = useRef(0);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  const scrollFocusedIntoView = useCallback(() => {
+    if (!keyboard || Platform.OS === 'web') return;
+    const scrollView = scrollRef.current;
+    const inner = scrollView?.getInnerViewRef();
+    const focused = typeof TextInput.State?.currentlyFocusedInput === 'function'
+      ? TextInput.State.currentlyFocusedInput()
+      : null;
+    if (!scrollView || !inner || !focused || viewportHeight.current <= 0) return;
+    focused.measureLayout(
+      inner,
+      (_left, top, _width, height) => {
+        const clearance = 28;
+        const visibleBottom = scrollY.current + viewportHeight.current;
+        if (top + height + clearance > visibleBottom) {
+          scrollView.scrollTo({
+            y: Math.max(0, top + height + clearance - viewportHeight.current),
+            animated: true,
+          });
+        } else if (top < scrollY.current + 12) {
+          scrollView.scrollTo({ y: Math.max(0, top - 16), animated: true });
+        }
+      },
+      () => {},
+    );
+  }, [keyboard]);
+
+  useEffect(() => {
+    if (!keyboard || Platform.OS === 'web') return;
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const onShow = Keyboard.addListener(showEvent, () => {
+      setKeyboardVisible(true);
+      requestAnimationFrame(scrollFocusedIntoView);
+    });
+    const onHide = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      onShow.remove();
+      onHide.remove();
+    };
+  }, [keyboard, scrollFocusedIntoView]);
+
   // The floating bar can overlap a scroll view nested in a project stack.
   // Reserve room at the end while keeping content visible underneath the glass on scroll.
   const tabClearance = workspace && nativeTabBar ? { paddingBottom: bottom + 88 } : undefined;
   return <View style={styles.root}>
-    <SafeAreaView style={styles.safe} edges={workspace ? ['top', 'left', 'right'] : undefined}>
-      <KeyboardAvoidingView style={styles.safe} enabled={keyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={[styles.content, workspace && styles.workspace, tabClearance]} keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
-          {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <KeyboardAvoidingView style={styles.safe} enabled={keyboard} behavior={keyboard ? 'padding' : undefined}>
+      <SafeAreaView style={styles.safe} edges={workspace || keyboardVisible ? ['top', 'left', 'right'] : undefined}>
+        <ScrollToFocusedInput.Provider value={keyboard ? scrollFocusedIntoView : null}>
+          <ScrollView ref={scrollRef}
+            contentContainerStyle={[styles.content, workspace && styles.workspace, tabClearance]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            scrollEventThrottle={16}
+            onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
+            onLayout={(event) => {
+              viewportHeight.current = event.nativeEvent.layout.height;
+              if (keyboard && keyboardVisible) scrollFocusedIntoView();
+            }}>
+            {children}
+          </ScrollView>
+        </ScrollToFocusedInput.Provider>
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   </View>;
 }
 
