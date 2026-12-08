@@ -262,3 +262,52 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
   assert.ok(visited.includes('POST /api/mobile/documents/kickoffs'));
   assert.ok(visited.includes('GET /api/mobile/tickets/2/sla'));
 });
+
+test('Dashboard API logs sanitized request and error details', async () => {
+  const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
+  const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
+  const instance = createAxios({
+    adapter: async (req) => axiosOk(req, {
+      projectsCount: 3,
+      ownerName: 'Private Name',
+      email: 'person@example.test',
+      phone: '+1 (415) 555-0134',
+      token: 'secret-token',
+      message: 'Contact person@example.test',
+    }, 400),
+  });
+  const client = createApiClient(config, instance);
+  const logs = [];
+  const errors = [];
+  const originalLog = console.log;
+  const originalError = console.error;
+  try {
+    console.log = (...args) => logs.push(args);
+    console.error = (...args) => errors.push(args);
+    await assert.rejects(client.mdDashboard(grant, []));
+  } finally {
+    console.log = originalLog;
+    console.error = originalError;
+  }
+
+  const request = JSON.parse(logs.find(([label]) => label === '[API][Dashboard] REQUEST')[1]);
+  assert.equal(request.method, 'GET');
+  assert.equal(request.url, 'http://192.168.0.175:8080/api/mobile/dashboard');
+  assert.deepEqual(request.query, {});
+  assert.deepEqual(request.headers, {
+    Accept: 'application/json',
+    'Cache-Control': 'no-store',
+    Authorization: '[REDACTED]',
+  });
+  assert.equal(request.body, null);
+
+  const response = JSON.parse(logs.find(([label]) => label === '[API][Dashboard] RESPONSE')[1]);
+  const error = JSON.parse(errors.find(([label]) => label === '[API][Dashboard] ERROR')[1]);
+  for (const payload of [response, error]) {
+    assert.equal(payload.status, 400);
+    assert.equal(typeof payload.durationMs, 'number');
+    assert.equal(payload.body.projectsCount, 3);
+    const serialized = JSON.stringify(payload.body);
+    assert.doesNotMatch(serialized, /Private Name|person@example\.test|415|secret-token/);
+  }
+});

@@ -34,7 +34,12 @@ export function createDashboardService(http: HttpClient) {
     },
 
     async mdDashboard(grant: Grant, capabilities: readonly string[], signal?: AbortSignal): Promise<Awaited<ReturnType<typeof readMdHome>>> {
-      const { status, data } = await http.request(ENDPOINTS.dashboard, { method: 'GET', signal, token: grant.sessionToken });
+      const { status, data } = await http.request(ENDPOINTS.dashboard, {
+        method: 'GET',
+        signal,
+        token: grant.sessionToken,
+        debugFeature: 'Dashboard',
+      });
       if (status >= 400) throw new AuthError('unavailable');
       const body = asRecord(data) ?? {};
       const counts = asRecord(body.counts) ?? asRecord(body.summary) ?? body;

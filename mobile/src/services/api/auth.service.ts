@@ -62,11 +62,40 @@ export function createAuthService(http: HttpClient) {
         username: details.username.trim(),
         password: details.password,
       };
-      const { status, data } = await http.request(ENDPOINTS.auth.login, { method: 'POST', body: account, signal });
-      if (status === 401) return { kind: 'rejected', reason: 'invalid-credentials' };
-      if (status === 403) return { kind: 'rejected', reason: 'account-unavailable' };
-      if (status === 400 || status === 404) return { kind: 'rejected', reason: 'invalid-credentials' };
-      return parseAuthenticated(data, account);
+      try {
+        const { status, data } = await http.request(ENDPOINTS.auth.login, {
+          method: 'POST',
+          body: account,
+          signal,
+          debugFeature: 'Login',
+        });
+        let parsed: AuthResult;
+        if (status === 401) parsed = { kind: 'rejected', reason: 'invalid-credentials' };
+        else if (status === 403) parsed = { kind: 'rejected', reason: 'account-unavailable' };
+        else if (status === 400 || status === 404) parsed = { kind: 'rejected', reason: 'invalid-credentials' };
+        else parsed = parseAuthenticated(data, account);
+
+        console.log('[API][Login] RESULT', JSON.stringify({
+          feature: 'Login',
+          status,
+          kind: parsed.kind,
+          ...(parsed.kind === 'rejected' ? { reason: parsed.reason } : {}),
+          ...(parsed.kind === 'challenge' ? { method: parsed.method } : {}),
+          ...(parsed.kind === 'authenticated' ? {
+            role: parsed.session.identity.role,
+            companyCode: parsed.session.identity.companyCode,
+            capabilities: parsed.session.identity.capabilities,
+          } : {}),
+        }));
+        return parsed;
+      } catch (error) {
+        console.error('[API][Login] FAILED', JSON.stringify({
+          feature: 'Login',
+          errorCode: error instanceof AuthError ? error.code : null,
+          message: error instanceof Error ? error.message : String(error),
+        }));
+        throw error;
+      }
     },
 
     async verify(challengeToken: string, otp: string, signal?: AbortSignal): Promise<AuthResult> {
