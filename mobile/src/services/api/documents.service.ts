@@ -48,7 +48,6 @@ function inferMimeType(filename: string): string {
 }
 
 export function createDocumentsService(http: HttpClient) {
-  const recordAttachmentsCache = new Map<string, Attachment[]>();
   const kickoffRosterCache = new Map<number, string>();
 
   function mapRecordSummary(row: Record<string, unknown>, scope: ProjectRecordScope, idx = 0): ProjectRecord {
@@ -63,14 +62,14 @@ export function createDocumentsService(http: HttpClient) {
     };
   }
 
-  function extractAttachments(scope: DocumentReviewScope, recordId: number, row: Record<string, unknown>): Attachment[] {
+  function extractAttachments(scope: DocumentReviewScope, row: Record<string, unknown>): Attachment[] {
     const mappings = slotMap[scope];
+    const nestedFiles = asRecord(row.files);
     const items: Attachment[] = [];
     for (const [kind, slot] of Object.entries(mappings) as [AttachmentKind, string][]) {
-      const name = firstStr(row, [slot, kind]);
+      const name = (nestedFiles ? firstStr(nestedFiles, [slot, kind]) : '') || firstStr(row, [slot, kind]);
       if (name) items.push({ kind, name, mimeType: inferMimeType(name) });
     }
-    recordAttachmentsCache.set(`${scope}:${recordId}`, items);
     return items;
   }
 
@@ -120,7 +119,6 @@ export function createDocumentsService(http: HttpClient) {
       const value = firstStr(row, aliases);
       if (value) fields[key] = value;
     }
-    if (scope !== 'kickoff') extractAttachments(scope, item.id, row);
     const pending = /pending/i.test(item.status) && !/approved|rejected/i.test(item.status);
     return {
       item: { ...item, id: recordId },
@@ -372,16 +370,13 @@ export function createDocumentsService(http: HttpClient) {
 
     async projectAttachments(grant: Grant, target: AttachmentTarget, signal?: AbortSignal): Promise<Attachment[]> {
       if (target.scope === 'purchase-order' || target.scope === 'kickoff') return [];
-      const key = `${target.scope}:${target.recordId}`;
-      const cached = recordAttachmentsCache.get(key);
-      if (cached) return cached;
       const path = target.scope === 'requirement'
         ? ENDPOINTS.documents.requirementDetail(target.recordId)
         : ENDPOINTS.documents.understandingDetail(target.recordId);
       const { status, data } = await http.request(path, { method: 'GET', signal, token: grant.sessionToken });
       if (status >= 400) return [];
       const row = asRecord(asRecord(data)?.document ?? asRecord(data)?.item ?? data) ?? {};
-      return extractAttachments(target.scope, target.recordId, row);
+      return extractAttachments(target.scope, row);
     },
   };
 }
