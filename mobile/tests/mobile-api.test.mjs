@@ -330,3 +330,64 @@ test('Projects API produces unique IDs across duplicate rows, zero srNo, and mis
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(ids.sort((a, b) => a - b), [1, 2, 3, 42]);
 });
+
+test('Documents API extracts nested files from understanding detail and refreshes after updates', async () => {
+  const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
+  const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
+  let callCount = 0;
+  const instance = createAxios({
+    adapter: async (req) => {
+      callCount += 1;
+      if (callCount === 1) {
+        return axiosOk(req, {
+          id: 2,
+          udId: 'UD-2',
+          status: 'UD Approved By MD',
+          files: {
+            udFile: '',
+            rdFile: '',
+            maskedPO: '',
+            scopeWork: '',
+            rfp: '',
+            other: '',
+            otherUd: '',
+          },
+        });
+      }
+      return axiosOk(req, {
+        id: 2,
+        udId: 'UD-2',
+        status: 'UD Approved By MD',
+        files: {
+          udFile: 'ud-2_Screenshot_20261208-170827_Expo_20Go.jpg',
+          rdFile: 'Copy_of_Saraswat_Bank_Pending_points1.xlsx',
+          maskedPO: 'Hitachi-_IDBI-Server_Upgradation_Masked__PO-4500012643_BUGFIX_4.pdf',
+          scopeWork: '',
+          rfp: '',
+          other: '',
+          otherUd: 'ud-2_IMG-20261208-WA0013.jpg',
+        },
+      });
+    },
+  });
+  const client = createApiClient(config, instance);
+
+  const initial = await client.projectAttachments(grant, { scope: 'understanding', id: 4, recordId: 2 });
+  assert.deepEqual(initial, []);
+
+  const updated = await client.projectAttachments(grant, { scope: 'understanding', id: 4, recordId: 2 });
+  assert.deepEqual(updated, [
+    { kind: 'understanding-file', name: 'ud-2_Screenshot_20261208-170827_Expo_20Go.jpg', mimeType: 'image/jpeg' },
+    { kind: 'other-understanding', name: 'ud-2_IMG-20261208-WA0013.jpg', mimeType: 'image/jpeg' },
+    {
+      kind: 'requirement-file',
+      name: 'Copy_of_Saraswat_Bank_Pending_points1.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    },
+    {
+      kind: 'masked-po',
+      name: 'Hitachi-_IDBI-Server_Upgradation_Masked__PO-4500012643_BUGFIX_4.pdf',
+      mimeType: 'application/pdf',
+    },
+  ]);
+});
