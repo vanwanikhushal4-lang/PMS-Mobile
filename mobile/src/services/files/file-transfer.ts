@@ -18,6 +18,7 @@ import { validDocumentFields, type DocumentDraft } from '../../domain/projects/d
 import { kickoffMaxFile, validKickoffFilename, type KickoffDraft } from '../../domain/projects/kickoff-contract.ts';
 import { apiClient, apiHttpClient } from '../api/client.ts';
 import { mobileDocumentSlot } from '../api/documents.service.ts';
+import { appendUploadFile, toNativeFormDataFile, type SelectedUploadFile } from './multipart-part.ts';
 
 const RETENTION_MS = 86_400_000;
 
@@ -26,7 +27,7 @@ export type OrderPickedFiles = Partial<Record<OrderFileSlot, DocumentPickerAsset
 export type SalesUploads = Record<string, DocumentPickerAsset>;
 type FilePresentation = Pick<Attachment, 'name' | 'mimeType'>;
 
-export function selectedFile(asset: DocumentPickerAsset) {
+export function selectedFile(asset: DocumentPickerAsset): SelectedUploadFile {
   if (!validKickoffFilename(asset.name)) throw new AuthError('invalid-kickoff-file');
   try {
     if (Platform.OS === 'web') {
@@ -35,17 +36,7 @@ export function selectedFile(asset: DocumentPickerAsset) {
     }
     const source = new File(asset.uri);
     if (source.size < 1 || source.size > kickoffMaxFile) throw new Error();
-    const part: Blob & { name: string } = {
-      name: asset.name,
-      size: source.size,
-      type: asset.mimeType || source.type || 'application/octet-stream',
-      arrayBuffer: () => source.arrayBuffer(),
-      bytes: () => source.bytes(),
-      text: () => source.text(),
-      stream: () => source.stream(),
-      slice: (start, end, type) => source.slice(start, end, type),
-    };
-    return part;
+    return toNativeFormDataFile(asset, source.uri, source.type);
   } catch {
     throw new AuthError('invalid-kickoff-file');
   }
@@ -214,7 +205,7 @@ export async function uploadProjectDocument(
     const file = selectedFile(asset);
     const body = new FormData();
     body.append('slot', mobileDocumentSlot(details.scope, kind as AttachmentKind));
-    body.append('file', file, asset.name);
+    appendUploadFile(body, 'file', file, asset.name);
     const response = await apiHttpClient.upload(endpoint, {
       formData: body,
       token: grant.sessionToken,
@@ -279,7 +270,7 @@ export async function writeOrder(grant: Grant, draft: OrderWrite, uploads: Order
   if (!files.length) return apiClient.orderWrite(grant, draft, role, signal);
   const body = new FormData();
   body.append('details', JSON.stringify(draft));
-  for (const { slot, asset, file } of files) body.append(slot, file, asset.name);
+  for (const { slot, asset, file } of files) appendUploadFile(body, slot, file, asset.name);
   const raw = await uploadFutureForm(
     'orders/write',
     body,
@@ -312,7 +303,7 @@ export async function submitSales(grant: Grant, draft: SalesDraft, uploads: Sale
   if (!parts.length) return apiClient.salesSubmit(grant, draft, role, signal);
   const body = new FormData();
   body.append('details', JSON.stringify(draft));
-  for (const { slot, asset, file } of parts) body.append(slot, file, asset.name);
+  for (const { slot, asset, file } of parts) appendUploadFile(body, slot, file, asset.name);
   const raw = await uploadFutureForm(
     'sales/submit',
     body,
@@ -340,7 +331,7 @@ export async function saveService(grant: Grant, draft: ServiceSubmission | Servi
   const write = 'action' in draft;
   const form = new FormData();
   form.append('details', JSON.stringify(draft));
-  form.append('file', file, asset.name);
+  appendUploadFile(form, 'file', file, asset.name);
   const raw = await uploadFutureForm(
     write ? 'services/write' : 'services/create',
     form,
@@ -365,7 +356,7 @@ export async function uploadSpecialistFile(grant: Grant, draft: SpecialistChange
   if (draft.action === 'upload-sheet' && !validComplianceFilename(asset.name)) throw new AuthError('invalid-specialist');
   const body = new FormData();
   body.append('details', JSON.stringify(draft));
-  body.append('file', file, asset.name);
+  appendUploadFile(body, 'file', file, asset.name);
   const raw = await uploadFutureForm(
     'specialist/apply',
     body,
@@ -397,7 +388,7 @@ export async function validateImportFile(grant: Grant, resource: string, asset: 
   if (!/\.(csv|xlsx)$/i.test(asset.name)) throw new AuthError('invalid-admin');
   const body = new FormData();
   body.append('details', JSON.stringify({ resource, name: asset.name, requestKey: key }));
-  body.append('file', file, asset.name);
+  appendUploadFile(body, 'file', file, asset.name);
   const raw = await uploadFutureForm(
     'admin/imports/validate',
     body,
