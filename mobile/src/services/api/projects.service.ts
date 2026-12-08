@@ -18,8 +18,7 @@ export function createMastersAndProjectsService(http: HttpClient) {
   const projectCache = new Map<number, Project>();
   const favoriteIds = new Set<number>();
 
-  function mapProject(row: Record<string, unknown>, idx = 0): Project {
-    const id = posInt(row.id ?? row.srNo ?? row.projectId) ?? (idx + 1);
+  function mapProject(row: Record<string, unknown>, id: number): Project {
     const favorite = typeof row.favorite === 'boolean' ? row.favorite : favoriteIds.has(id);
     if (favorite) favoriteIds.add(id);
     const project: Project = {
@@ -95,7 +94,34 @@ export function createMastersAndProjectsService(http: HttpClient) {
       token: grant.sessionToken,
     });
     if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
-    return asList(data, ['projects', 'items', 'data']).map(mapProject);
+    const rows = asList(data, ['projects', 'items', 'data']);
+    const seenIds = new Set<number>();
+    const pending: { row: Record<string, unknown>; fallbackSrNo: number | null }[] = [];
+    const projects: Project[] = [];
+
+    for (const row of rows) {
+      const explicitId = posInt(row.id) ?? posInt(row.projectId);
+      if (explicitId !== null) {
+        if (seenIds.has(explicitId)) continue;
+        seenIds.add(explicitId);
+        projects.push(mapProject(row, explicitId));
+      } else {
+        pending.push({ row, fallbackSrNo: posInt(row.srNo) });
+      }
+    }
+
+    let nextSyntheticId = 1;
+    for (const { row, fallbackSrNo } of pending) {
+      let id = fallbackSrNo !== null && !seenIds.has(fallbackSrNo) ? fallbackSrNo : null;
+      if (id === null) {
+        while (seenIds.has(nextSyntheticId)) nextSyntheticId += 1;
+        id = nextSyntheticId;
+        nextSyntheticId += 1;
+      }
+      seenIds.add(id);
+      projects.push(mapProject(row, id));
+    }
+    return projects;
   }
 
   async function ensureProject(grant: Grant, id: number, signal?: AbortSignal): Promise<Project> {
@@ -182,8 +208,8 @@ export function createMastersAndProjectsService(http: HttpClient) {
       if (status >= 400) throw new AuthError('unavailable');
       const body = asRecord(data) ?? {};
       const row = asRecord(body.project ?? body.item ?? body) ?? {};
+      const createdId = posInt(row.id) ?? posInt(row.projectId) ?? posInt(row.srNo) ?? (Math.floor(Date.now() % 1_000_000) + 1000);
       return mapProject({
-        id: row.id ?? row.srNo ?? row.projectId ?? Math.floor(Date.now() % 1_000_000) + 1000,
         name: firstStr(row, ['name', 'projectName'], draft.name.trim()),
         customer: firstStr(row, ['customer', 'customerName'], draft.context.customer),
         function: firstStr(row, ['function', 'functionName'], draft.function),
@@ -191,7 +217,7 @@ export function createMastersAndProjectsService(http: HttpClient) {
         suite: firstStr(row, ['suite', 'productSuit'], draft.context.suite),
         tool: firstStr(row, ['tool', 'productTool'], draft.context.tool),
         reference: firstStr(row, ['reference', 'projectCode']),
-      });
+      }, createdId);
     },
   };
 }

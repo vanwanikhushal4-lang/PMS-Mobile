@@ -311,3 +311,22 @@ test('Dashboard API logs sanitized request and error details', async () => {
     assert.doesNotMatch(serialized, /Private Name|person@example\.test|415|secret-token/);
   }
 });
+
+test('Projects API produces unique IDs across duplicate rows, zero srNo, and missing IDs', async () => {
+  const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
+  const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
+  const instance = createAxios({
+    adapter: async (req) => axiosOk(req, [
+      { id: 0, srNo: 0, projectId: 42, projectName: 'Alpha' },
+      { projectId: 42, srNo: 2, projectName: 'Alpha duplicate' },
+      { srNo: 1, projectName: 'Beta' },
+      { srNo: 1, projectName: 'Gamma' },
+      { projectName: 'Delta' },
+    ]),
+  });
+  const client = createApiClient(config, instance);
+  const page = await client.projects(grant, {});
+  const ids = page.items.map((item) => item.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual(ids.sort((a, b) => a - b), [1, 2, 3, 42]);
+});
