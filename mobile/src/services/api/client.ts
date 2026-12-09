@@ -22,7 +22,7 @@ export function createApiClient(
     ensureProject: projects.ensureProject,
     readPmsOptions: projects.readPmsOptions,
   });
-  const documents = createDocumentsService(http);
+  const documents = createDocumentsService(http, { ensureProject: projects.ensureProject });
   const helpdesk = createHelpdeskService(http);
   const future = createFutureModulesService(http);
 

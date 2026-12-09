@@ -192,19 +192,24 @@ export async function uploadProjectDocument(
   files: DocumentUploads,
   signal: AbortSignal,
 ) {
-  if (!apiHttpClient) throw new AuthError('unavailable');
+  if (!apiClient || !apiHttpClient) throw new AuthError('unavailable');
   if (!validDocumentFields(details.scope, details.fields)) throw new AuthError('invalid-document');
-  const docId = details.recordId ?? details.requirementId ?? details.orderId ?? details.id;
+  const preparedFiles = Object.entries(files)
+    .filter((entry): entry is [string, NonNullable<(typeof entry)[1]>] => Boolean(entry[1]))
+    .map(([kind, asset]) => ({
+      slot: mobileDocumentSlot(details.scope, kind as AttachmentKind),
+      asset,
+      file: selectedFile(asset),
+    }));
+  const docId = details.recordId ?? await apiClient.createProjectDocument(grant, details, signal);
   if (!docId) throw new AuthError('invalid-document');
   const endpoint = details.scope === 'requirement'
     ? ENDPOINTS.documents.requirementFiles(docId)
     : ENDPOINTS.documents.understandingFiles(docId);
 
-  for (const [kind, asset] of Object.entries(files)) {
-    if (!asset) continue;
-    const file = selectedFile(asset);
+  for (const { slot, asset, file } of preparedFiles) {
     const body = new FormData();
-    body.append('slot', mobileDocumentSlot(details.scope, kind as AttachmentKind));
+    body.append('slot', slot);
     appendUploadFile(body, 'file', file, asset.name);
     const response = await apiHttpClient.upload(endpoint, {
       formData: body,
