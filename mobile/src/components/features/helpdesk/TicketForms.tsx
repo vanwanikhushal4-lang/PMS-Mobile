@@ -1,6 +1,6 @@
 import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { useCallback, useRef, useState } from 'react';
-import { Keyboard, Text, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import { AuthError } from '../../../domain/errors';
 import type { Grant } from '../../../domain/auth/auth.contract';
 import { submissionKey } from '../../../domain/common/parsers';
@@ -10,7 +10,7 @@ import { saveDeskTicket, selectedFile } from '../../../services/files/file-trans
 
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { Field, FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
-import { Action, useTypography } from '../../reusable/Primitives';
+import { Action, Icon, useTypography } from '../../reusable/Primitives';
 import { SalesChoice, salesError, useSalesOperation } from '../sales/SalesControls';
 import { createThemedStyles } from '../../../theme/theme';
 
@@ -159,7 +159,7 @@ export function TicketActionForm({ item, option, role, cancel, onSaved }: Props 
     <Text accessibilityRole="header" style={styles.heading}>{ticketActions[option.action]}</Text>
     <Text style={type.caption}>{item.reference} · {item.subject}</Text>
     {assigns ? <DeskChoices label="Engineer" prefix="ticket-engineer" options={option.people} selected={candidate}
-      disabled={fieldsLocked} onSelect={({ id }) => setCandidate(id)} /> : null}
+      disabled={fieldsLocked} dropdown onSelect={({ id }) => setCandidate(id)} /> : null}
     {links ? <DeskChoices label="Incident" prefix="ticket-linked" options={option.incidents.map(({ id, reference, subject }) => ({
       id: String(id), label: reference, caption: subject,
     }))} selected={incident ? String(incident) : undefined} disabled={fieldsLocked} onSelect={({ id }) => setIncident(Number(id))} /> : null}
@@ -197,17 +197,48 @@ function TicketSubmit({ operation, ready, picking, onSubmit, cancel, testID }: {
   </>;
 }
 
-export function DeskChoices({ label, prefix, options, selected, selectedLabel, disabled, onSelect }: {
+export function DeskChoices({ label, prefix, options, selected, selectedLabel, disabled, dropdown = false, onSelect }: {
   label: string; prefix: string; options: (DeskChoice & { caption?: string })[]; selected?: string; selectedLabel?: string; disabled: boolean;
-  onSelect: (choice: DeskChoice) => void;
+  dropdown?: boolean; onSelect: (choice: DeskChoice) => void;
 }) {
   const styles = useStyles();
   const type = useTypography();
   const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState('');
   const active = options.find((item) => item.id === selected);
+  const matchingOptions = options.filter((item) => (item.label + ' ' + (item.caption ?? '')).toLowerCase().includes(query.trim().toLowerCase()));
   return <View style={styles.group}>
     <Text accessibilityRole="header" style={type.caption}>{label}</Text>
-    {options.length > 6 && !expanded ? <>
+    {dropdown ? options.length ? <>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${active?.label ?? selectedLabel ?? 'Choose an option'}`}
+        accessibilityState={{ disabled, expanded }} disabled={disabled} onPress={() => setExpanded((value) => !value)}
+        style={({ pressed }) => [styles.dropdownTrigger, pressed && styles.dropdownPressed]}>
+        <Text style={[type.body, !active && !selectedLabel && styles.dropdownPlaceholder]}>{active?.label ?? selectedLabel ?? 'Choose an option'}</Text>
+        <View style={styles.dropdownAction}>
+          <Text style={styles.dropdownActionText}>{expanded ? 'Hide' : 'Choose'}</Text>
+          <View style={{ transform: [{ rotate: expanded ? '270deg' : '90deg' }] }}><Icon name="arrow" /></View>
+        </View>
+      </Pressable>
+      {expanded ? <>
+        <SearchField label={`Search ${label.toLowerCase()}`} placeholder={`Search ${label.toLowerCase()}`}
+          value={query} onChange={setQuery} onSubmit={Keyboard.dismiss}
+          onClear={query ? () => setQuery('') : undefined} testID={`${prefix}-search`} />
+        {matchingOptions.length ? <ScrollView style={styles.dropdownList} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+          {matchingOptions.map((choice, index) => <Pressable key={choice.id} accessibilityRole="button"
+            accessibilityState={{ selected: choice.id === selected, disabled }} disabled={disabled}
+            testID={prefix + '-' + choice.id} onPress={() => {
+              Keyboard.dismiss();
+              onSelect(choice);
+              setQuery('');
+              setExpanded(false);
+            }} style={({ pressed }) => [styles.dropdownOption, index === matchingOptions.length - 1 && styles.dropdownLastOption,
+              choice.id === selected && styles.dropdownSelected, pressed && styles.dropdownPressed]}>
+            <Text style={[type.body, choice.id === selected && styles.dropdownSelectedText]}>{choice.label}</Text>
+            {choice.caption ? <Text style={type.caption}>{choice.caption}</Text> : null}
+          </Pressable>)}
+        </ScrollView> : <Text style={type.caption}>{query ? 'No matching options.' : 'No options available.'}</Text>}
+      </> : null}
+    </> : <Text style={type.caption}>{selectedLabel ?? 'No matching options.'}</Text> : options.length > 6 && !expanded ? <>
       <Text style={type.body}>{active?.label ?? selectedLabel ?? 'Choose an option'}</Text>
       <TextAction label="Show options" accessibilityLabel={'Show ' + label.toLowerCase() + ' options'} disabled={disabled} onPress={() => setExpanded(true)} />
     </> : options.length ? <View style={styles.wrap}>{options.map((choice) => <SalesChoice key={choice.id} label={choice.label} caption={choice.caption}
@@ -222,4 +253,16 @@ const useStyles = createThemedStyles((color) => ({
   heading: { color: color.text, fontSize: 24, lineHeight: 32, fontWeight: '700' },
   group: { gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 6 },
+  dropdownTrigger: { minHeight: 52, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    gap: 12, borderWidth: 1, borderColor: color.edge, borderRadius: 8, backgroundColor: color.panel },
+  dropdownPlaceholder: { color: color.subtle },
+  dropdownAction: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dropdownActionText: { color: color.blue, fontSize: 14, fontWeight: '500' },
+  dropdownList: { maxHeight: 280, borderWidth: 1, borderColor: color.edge, borderRadius: 8, backgroundColor: color.panel },
+  dropdownOption: { minHeight: 50, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 9,
+    gap: 3, borderBottomWidth: 1, borderColor: color.edge },
+  dropdownLastOption: { borderBottomWidth: 0 },
+  dropdownSelected: { backgroundColor: color.raised },
+  dropdownSelectedText: { color: color.blue, fontWeight: '600' },
+  dropdownPressed: { opacity: 0.72 },
 }));
