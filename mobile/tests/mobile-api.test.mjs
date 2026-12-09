@@ -263,6 +263,33 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
   assert.ok(visited.includes('GET /api/mobile/tickets/2/sla'));
 });
 
+test('Helpdesk ticket details map nested assignment names and fall back to engineer usernames', async () => {
+  const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
+  const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
+  let ticket = {
+    id: 3, ticketId: 'INC-3', subject: 'test cricket', description: 'Fast bowlers', status: 'Re-Assigned',
+    priority: 'Medium', severity: 'High', category: 'IT Support', subCategory1: 'NA', subCategory2: 'NA',
+    requester: '10545', assignedTo: '10496',
+    assignment: { assignToType: 'Engineer', engineerUsername: '10496', engineerName: 'Animesh Suryawanshi' },
+  };
+  const instance = createAxios({
+    adapter: async (req) => {
+      const path = new URL(req.url).pathname;
+      if (path === '/api/mobile/tickets/3') return axiosOk(req, ticket);
+      if (path === '/api/mobile/tickets/3/sla' || path === '/api/mobile/tickets/assignees') return axiosOk(req, {}, 404);
+      return axiosOk(req, {}, 404);
+    },
+  });
+  const client = createApiClient(config, instance);
+
+  const named = await client.deskTicket(grant, { kind: 'incident', id: 3 });
+  assert.equal(named.assignedTo, 'Animesh Suryawanshi');
+
+  ticket = { ...ticket, assignedTo: '', assignment: { assignToType: 'Engineer', engineerUsername: '10496' } };
+  const usernameFallback = await client.deskTicket(grant, { kind: 'incident', id: 3 });
+  assert.equal(usernameFallback.assignedTo, '10496');
+});
+
 test('Dashboard API logs sanitized request and error details', async () => {
   const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
   const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
