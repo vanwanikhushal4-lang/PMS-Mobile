@@ -443,3 +443,123 @@ test('Tasks API maps updateDateStatus and proposedStartDate/proposedEndDate for 
   assert.equal(dates.canApprove, true);
   assert.equal(dates.revision, 'mobile-api-date-pending');
 });
+
+test('Documents API creates requirement and understanding documents with backend field names', async () => {
+  const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
+  const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
+  const calls = [];
+  const instance = createAxios({
+    adapter: async (req) => {
+      const parsed = new URL(req.url);
+      const method = req.method.toUpperCase();
+      calls.push({
+        method,
+        path: parsed.pathname,
+        body: req.data ? JSON.parse(req.data) : undefined,
+      });
+      if (parsed.pathname === '/api/mobile/projects' && method === 'GET') {
+        return axiosOk(req, [{
+          id: 7,
+          projectName: 'IAM Project',
+          customerName: 'Acme',
+          productSuit: 'IAM Suite',
+          productTool: 'PAM',
+          functionName: 'Implementation',
+        }]);
+      }
+      if (parsed.pathname === '/api/mobile/tasks/assign-options') {
+        return axiosOk(req, [{ id: 11, fullname: 'Jane Smith' }, { id: 12, fullname: 'Dev A' }]);
+      }
+      if (parsed.pathname === '/api/mobile/documents/requirements' && method === 'POST') {
+        return axiosOk(req, { status: 'success', message: 'Requirement document created', data: { id: 15, rdId: 'RD-15' } }, 201);
+      }
+      if (parsed.pathname === '/api/mobile/documents/understandings' && method === 'POST') {
+        return axiosOk(req, { status: 'success', message: 'Understanding document created', data: { id: 5, udId: 'UD-5' } }, 201);
+      }
+      return axiosOk(req, {});
+    },
+  });
+  const client = createApiClient(config, instance);
+
+  const reqOpts = await client.documentOptions(grant, 7, 'requirement', {});
+  assert.equal(reqOpts.links[0].suite, 'IAM Suite');
+  assert.equal(reqOpts.links[0].tool, 'PAM');
+  assert.equal(reqOpts.links[0].function, 'Implementation');
+
+  const reqId = await client.createProjectDocument(grant, {
+    id: 7,
+    scope: 'requirement',
+    orderId: 7,
+    fields: { requirementNote: 'Need PAM integration' },
+    leadId: null,
+    developerIds: [],
+    requestKey: 'rk-1',
+    meta: {
+      purchaseOrder: 'PO-12345',
+      suite: reqOpts.links[0].suite,
+      tool: reqOpts.links[0].tool,
+      functionName: reqOpts.links[0].function,
+    },
+  });
+  assert.equal(reqId, 15);
+  const reqPost = calls.find((entry) => entry.method === 'POST' && entry.path === '/api/mobile/documents/requirements');
+  assert.deepEqual(reqPost.body, {
+    poNumber: 'PO-12345',
+    productSuit: 'IAM Suite',
+    securityTool: 'PAM',
+    functionName: 'Implementation',
+    note: 'Need PAM integration',
+  });
+
+  const udId = await client.createProjectDocument(grant, {
+    id: 7,
+    scope: 'understanding',
+    orderId: 7,
+    requirementId: 15,
+    fields: {
+      projectDescription: 'Desc',
+      objectives: 'Obj',
+      projectScope: 'Scope',
+      functional: 'Func',
+      nonfunctional: 'NonFunc',
+      technical: 'Tech',
+      start: '2026-12-09',
+      end: '2026-12-31',
+      understandingNote: 'UD note',
+    },
+    leadId: 11,
+    developerIds: [12],
+    requestKey: 'rk-2',
+    meta: {
+      purchaseOrder: 'PO-12345',
+      suite: 'IAM Suite',
+      tool: 'PAM',
+      productManager: 'John Doe',
+      functionName: 'Implementation',
+      requirementReference: 'RD-15',
+      teamLeader: 'Jane Smith',
+      developers: 'Dev A',
+    },
+  });
+  assert.equal(udId, 5);
+  const udPost = calls.find((entry) => entry.method === 'POST' && entry.path === '/api/mobile/documents/understandings');
+  assert.deepEqual(udPost.body, {
+    poNumber: 'PO-12345',
+    productSuite: 'IAM Suite',
+    securityTool: 'PAM',
+    rdId: 'RD-15',
+    functionName: 'Implementation',
+    productManager: 'John Doe',
+    teamLeader: 'Jane Smith',
+    developers: 'Dev A',
+    udNote: 'UD note',
+    projectDesc: 'Desc',
+    projectObj: 'Obj',
+    projectScope: 'Scope',
+    functionalRequirement: 'Func',
+    nonFunctionalRequirement: 'NonFunc',
+    technicalRequirement: 'Tech',
+    projectStartDate: '09-12-2026',
+    projectEndDate: '31-12-2026',
+  });
+});

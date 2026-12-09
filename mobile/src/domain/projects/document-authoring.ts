@@ -17,9 +17,20 @@ export type DocumentLink = {
   id: number; reference: string; orderId: number; purchaseOrder: string; suite: string; tool: string; productManager: string; function: string;
 };
 type Person = { id: number; label: string };
+export type DocumentSubmissionMeta = {
+  purchaseOrder?: string;
+  suite?: string;
+  tool?: string;
+  productManager?: string;
+  functionName?: string;
+  requirementReference?: string;
+  teamLeader?: string;
+  developers?: string;
+};
 export type DocumentDraft = {
   id: number; scope: DocumentReviewScope; orderId: number; requirementId?: number;
   recordId?: number; revision?: string; fields: Record<string, string>; leadId: number | null; developerIds: number[]; requestKey: string;
+  meta?: DocumentSubmissionMeta;
 };
 export type DocumentOptions = {
   links: DocumentLink[]; next: number | null; leads: Person[]; developers: Person[];

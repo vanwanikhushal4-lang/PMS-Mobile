@@ -108,6 +108,16 @@ function Editor({ id, scope, link, options, recordId, onBack, onSave }: {
       const saved = await uploadProjectDocument(state.grant, {
         id, scope, orderId: link.orderId, requirementId: scope === 'understanding' ? link.id : undefined,
         recordId, revision: options.edit?.revision, fields, leadId, developerIds, requestKey,
+        meta: {
+          purchaseOrder: link.purchaseOrder,
+          suite: link.suite,
+          tool: link.tool,
+          productManager: link.productManager,
+          functionName: link.function,
+          requirementReference: scope === 'understanding' ? link.reference : undefined,
+          teamLeader: leadId === null ? '' : (options.leads.find((person) => person.id === leadId)?.label ?? ''),
+          developers: developerIds.map((selectedId) => options.developers.find((person) => person.id === selectedId)?.label ?? '').filter(Boolean).join(', '),
+        },
       }, files, request.signal);
       if (!request.signal.aborted) onSave(saved);
     } catch (failure) {
