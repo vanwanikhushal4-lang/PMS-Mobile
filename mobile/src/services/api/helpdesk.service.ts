@@ -69,6 +69,7 @@ export function createHelpdeskService(http: HttpClient) {
   function mapTicketRow(row: Record<string, unknown>, idx = 0): TicketRow {
     const id = posInt(row.id ?? row.ticketId ?? row.tId ?? row.srNo) ?? (idx + 1);
     const status = firstStr(row, ['status'], 'New');
+    const assignment = asRecord(row.assignment) ?? {};
     return {
       id,
       kind: str(row.kind).toLowerCase() === 'problem' ? 'problem' : 'incident',
@@ -77,7 +78,7 @@ export function createHelpdeskService(http: HttpClient) {
       status,
       state: mapTicketState(status),
       requester: firstStr(row, ['requester', 'requesterName', 'tRequester', 'createdBy'], 'User'),
-      assignedTo: firstStr(row, ['assignedTo', 'engineer', 'assignee']),
+      assignedTo: firstStr(assignment, ['engineerName', 'engineerUsername'], firstStr(row, ['assignedTo', 'engineer', 'assignee'])),
       priority: firstStr(row, ['priority'], 'Medium'),
       vip: row.vip === true,
       escalated: row.escalated === true,
