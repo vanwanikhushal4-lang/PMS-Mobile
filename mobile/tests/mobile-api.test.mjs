@@ -391,3 +391,55 @@ test('Documents API extracts nested files from understanding detail and refreshe
     },
   ]);
 });
+
+test('Tasks API maps updateDateStatus and proposedStartDate/proposedEndDate for date approvals', async () => {
+  const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
+  const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
+  const taskPayload = {
+    id: 17744,
+    taskId: 'AceMoney-17744',
+    module: 'PMS Testing and development for React Native Application.',
+    status: 'Pending',
+    assignedBy: 'Khushal Vanwani',
+    assignedTo: 'Animesh Suryawanshi',
+    teamLeader: 'Khushal Vanwani',
+    startDate: '2026-12-08',
+    endDate: '2026-12-15',
+    updateDateStatus: 'Pending for approval',
+    proposedStartDate: '2026-12-10',
+    proposedEndDate: '2026-12-20',
+  };
+  const instance = createAxios({
+    adapter: async (req) => {
+      const parsed = new URL(req.url);
+      if (parsed.pathname === '/api/mobile/tasks/date-requests' && parsed.searchParams.get('scope') === 'review') {
+        return axiosOk(req, [taskPayload]);
+      }
+      if (parsed.pathname === '/api/mobile/tasks/17744/date-history') {
+        return axiosOk(req, { startDate: '2026-12-08', endDate: '2026-12-15', history: [] });
+      }
+      if (parsed.pathname === '/api/mobile/tasks/17744') {
+        return axiosOk(req, taskPayload);
+      }
+      return axiosOk(req, {});
+    },
+  });
+  const client = createApiClient(config, instance);
+
+  const reviewQueue = await client.dateQueue(grant, 'review');
+  assert.equal(reviewQueue.items.length, 1);
+  assert.equal(reviewQueue.items[0].dateApproval, 'Pending for approval');
+  assert.equal(reviewQueue.items[0].dateReview?.canApprove, true);
+  assert.equal(reviewQueue.items[0].dateReview?.start, '2026-12-10');
+  assert.equal(reviewQueue.items[0].dateReview?.due, '2026-12-20');
+
+  const dates = await client.taskDates(grant, 17744);
+  assert.equal(dates.approval, 'Pending for approval');
+  assert.equal(dates.start, '2026-12-08');
+  assert.equal(dates.due, '2026-12-15');
+  assert.equal(dates.requestedStart, '2026-12-10');
+  assert.equal(dates.requestedDue, '2026-12-20');
+  assert.equal(dates.requestMode, 'none');
+  assert.equal(dates.canApprove, true);
+  assert.equal(dates.revision, 'mobile-api-date-pending');
+});

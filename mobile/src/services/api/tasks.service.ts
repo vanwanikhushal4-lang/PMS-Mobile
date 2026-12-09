@@ -25,12 +25,14 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
     const id = posInt(row.id ?? row.taskId ?? row.srNo) ?? (idx + 1);
     const status = firstStr(row, ['status', 'taskStatus'], 'Pending');
     const pendingReview = row.dateReview ? asRecord(row.dateReview) : null;
-    const dateApproval = firstStr(row, ['dateApproval', 'dateStatus']);
+    const dateApproval = firstStr(row, ['dateApproval', 'dateStatus', 'updateDateStatus']);
     const isPendingDate = /pending/i.test(dateApproval) || Boolean(pendingReview);
-    const revStart = firstStr(pendingReview ?? row, ['requestedStart', 'revisedStart', 'newStartDate']);
-    const revDue = firstStr(pendingReview ?? row, ['requestedDue', 'revisedDue', 'newEndDate']);
-    const revReason = firstStr(pendingReview ?? row, ['reason', 'dateReason']);
-    const canApprove = typeof pendingReview?.canApprove === 'boolean' ? pendingReview.canApprove : isPendingDate;
+    const revStart = firstStr(pendingReview ?? row, ['requestedStart', 'revisedStart', 'newStartDate', 'proposedStartDate']);
+    const revDue = firstStr(pendingReview ?? row, ['requestedDue', 'revisedDue', 'newEndDate', 'proposedEndDate']);
+    const revReason = firstStr(pendingReview ?? row, ['reason', 'dateReason', 'updateDateReason']);
+    const canApprove = typeof pendingReview?.canApprove === 'boolean'
+      ? pendingReview.canApprove
+      : typeof row.canApprove === 'boolean' ? row.canApprove : isPendingDate;
     return {
       id,
       module: firstStr(row, ['module', 'title', 'taskName', 'subModule'], `Task ${id}`),
@@ -374,17 +376,33 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       if (historyBefore !== undefined) history = history.filter((entry) => entry.id < historyBefore);
       const page = history.slice(0, 20);
       const hasMore = history.length > 20;
-      const approval = firstStr(body, ['approval', 'dateApproval', 'status'], firstStr(detail, ['dateApproval']));
+      const approval = firstStr(
+        body,
+        ['approval', 'dateApproval', 'dateStatus', 'updateDateStatus', 'status'],
+        firstStr(detail, ['dateApproval', 'dateStatus', 'updateDateStatus']),
+      );
       const hasPending = Boolean(pending) || /pending/i.test(approval);
-      const canApprove = typeof body.canApprove === 'boolean' ? body.canApprove : hasPending;
+      const canApprove = typeof body.canApprove === 'boolean'
+        ? body.canApprove
+        : typeof detail.canApprove === 'boolean' ? detail.canApprove : hasPending;
+      const requestedStart = firstStr(pending ?? {}, ['requestedStart', 'proposedStartDate', 'newStartDate', 'startDate'])
+        || firstStr(body, ['requestedStart', 'proposedStartDate', 'newStartDate'])
+        || firstStr(detail, ['requestedStart', 'proposedStartDate', 'newStartDate'])
+        || (hasPending ? firstStr(body, ['startDate']) : '');
+      const requestedDue = firstStr(pending ?? {}, ['requestedDue', 'proposedEndDate', 'newEndDate', 'endDate', 'dueDate'])
+        || firstStr(body, ['requestedDue', 'proposedEndDate', 'newEndDate'])
+        || firstStr(detail, ['requestedDue', 'proposedEndDate', 'newEndDate'])
+        || (hasPending ? firstStr(body, ['endDate', 'dueDate']) : '');
+      const reason = firstStr(pending ?? body, ['reason', 'dateReason', 'updateDateReason'])
+        || firstStr(detail, ['reason', 'dateReason', 'updateDateReason']);
       return {
         taskId: id,
         start: firstStr(body, ['start', 'startDate'], firstStr(detail, ['start', 'startDate'])),
         due: firstStr(body, ['due', 'endDate', 'dueDate'], firstStr(detail, ['due', 'endDate', 'dueDate'])),
         approval,
-        requestedStart: firstStr(pending ?? body, ['requestedStart', 'startDate', 'newStartDate']),
-        requestedDue: firstStr(pending ?? body, ['requestedDue', 'endDate', 'newEndDate']),
-        reason: firstStr(pending ?? body, ['reason']),
+        requestedStart,
+        requestedDue,
+        reason,
         revision: hasPending ? 'mobile-api-date-pending' : null,
         scheduleRevision: hasPending ? null : 'mobile-api-date-schedule',
         requestMode: hasPending ? 'none' : 'schedule',
