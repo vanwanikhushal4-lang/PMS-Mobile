@@ -16,6 +16,26 @@ export const deskSectionLabels: Record<DeskSection, string> = {
 };
 export const canOpenHelpdesk = (caps: readonly string[]) => Object.values(deskSectionCapabilities).some((cap) => caps.includes(cap));
 
+export function parseDeskTimestamp(value: string): Date | null {
+  const local = /^(\d{2})-(\d{2})-(\d{4})(?:[ T](\d{2}):(\d{2}):(\d{2}))?$/.exec(value.trim());
+  if (local) {
+    const [, dayText, monthText, yearText, hourText = '0', minuteText = '0', secondText = '0'] = local;
+    const day = Number(dayText);
+    const month = Number(monthText);
+    const year = Number(yearText);
+    const hour = Number(hourText);
+    const minute = Number(minuteText);
+    const second = Number(secondText);
+    const date = new Date(0);
+    date.setFullYear(year, month - 1, day);
+    date.setHours(hour, minute, second, 0);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+      && date.getHours() === hour && date.getMinutes() === minute && date.getSeconds() === second ? date : null;
+  }
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
 export const helpdeskRoles = ['requester', 'coordinator', 'engineer', 'vip-engineer', 'other-requester'] as const;
 export const helpdeskRoleLabels = ['Requester', 'Coordinator', 'Engineer', 'VIP engineer', 'Another requester'];
 export type HelpdeskRole = typeof helpdeskRoles[number];

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { create as createAxios } from 'axios';
 import { resolveApiConfig } from '../src/config/env.ts';
 import { restoreGrant } from '../src/domain/auth/auth.contract.ts';
+import { parseDeskTimestamp } from '../src/domain/helpdesk/helpdesk-contract.ts';
 import { createApiClient } from '../src/services/api/client.ts';
 
 function axiosOk(config, data, status = 200) {
@@ -23,6 +24,15 @@ test('resolveApiConfig enforces HTTPS by default and permits LAN HTTP when opted
   assert.equal(lan.baseUrl.href, 'http://192.168.0.175:8080/');
   assert.equal(lan.mobileApiUrl.href, 'http://192.168.0.175:8080/api/mobile/');
   assert.equal(lan.authUrl.href, 'http://192.168.0.175:8080/api/mobile/auth/');
+});
+
+test('Helpdesk timestamps parse local day-first API values and preserve ISO timestamps', () => {
+  const local = parseDeskTimestamp('09-12-2026 14:39:01');
+  assert.ok(local);
+  assert.deepEqual([local.getFullYear(), local.getMonth(), local.getDate(), local.getHours(), local.getMinutes(), local.getSeconds()],
+    [2026, 11, 9, 14, 39, 1]);
+  assert.equal(parseDeskTimestamp('31-02-2026 14:39:01'), null);
+  assert.equal(parseDeskTimestamp('2026-12-09T14:39:01.000Z')?.toISOString(), '2026-12-09T14:39:01.000Z');
 });
 
 test('Axios mobile API auth covers login, MFA verify-otp, /me, change-password, forgot-password, and logout', async () => {

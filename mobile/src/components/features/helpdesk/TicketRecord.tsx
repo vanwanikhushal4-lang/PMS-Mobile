@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { AuthError } from '../../../domain/errors';
 import type { Grant } from '../../../domain/auth/auth.contract';
 import { apiClient as authClient } from '../../../services/api/client';
-import { slaFields, ticketActions, type DeskAction, type DeskFile, type HelpdeskRole, type TicketDetail, type TicketKind, type TicketTarget } from '../../../domain/helpdesk/helpdesk-contract';
+import { parseDeskTimestamp, slaFields, ticketActions, type DeskAction, type DeskFile, type HelpdeskRole, type TicketDetail, type TicketKind, type TicketTarget } from '../../../domain/helpdesk/helpdesk-contract';
 import { openDeskFile } from '../../../services/files/file-transfer';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { FormMessage, Phase, TextAction } from '../../reusable/Access';
@@ -14,8 +14,8 @@ import { createThemedStyles } from '../../../theme/theme';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 export const deskDate = (value: string) => {
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? dateFormat.format(date) : value;
+  const date = parseDeskTimestamp(value);
+  return date ? dateFormat.format(date) : value;
 };
 
 export function DeskReadError({ code, reload }: { code?: AuthError['code']; reload: () => void }) {
