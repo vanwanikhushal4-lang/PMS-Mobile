@@ -1,13 +1,13 @@
 import { ENDPOINTS } from '../../config/endpoints.ts';
 import type { Grant } from '../../domain/auth/auth.contract.ts';
-import { asList, asRecord, firstStr, posInt } from '../../domain/common/parsers.ts';
+import { asList, asRecord, firstStr, posInt, toIsoDay } from '../../domain/common/parsers.ts';
 import { AuthError } from '../../domain/errors.ts';
 import type { Attachment, AttachmentKind, AttachmentTarget } from '../../domain/projects/attachments-contract.ts';
-import type { DocumentOptions } from '../../domain/projects/document-authoring.ts';
+import type { DocumentDraft, DocumentOptions } from '../../domain/projects/document-authoring.ts';
 import type { KickoffDraft, KickoffOptions } from '../../domain/projects/kickoff-contract.ts';
 import type {
   DocumentQueueMode, DocumentReviewDecision, DocumentReviewItem, DocumentReviewScope,
-  KickoffRegisterRow, ProjectRecord, ProjectRecordDetail, ProjectRecordScope, ProjectRecordTarget,
+  KickoffRegisterRow, Project, ProjectRecord, ProjectRecordDetail, ProjectRecordScope, ProjectRecordTarget,
 } from '../../domain/projects/projects-contract.ts';
 import type { HttpClient } from './axios-client.ts';
 
@@ -47,15 +47,30 @@ function inferMimeType(filename: string): string {
   return 'application/octet-stream';
 }
 
-export function createDocumentsService(http: HttpClient) {
+type DocumentProjectDeps = {
+  ensureProject?: (grant: Grant, id: number, signal?: AbortSignal) => Promise<Project>;
+};
+
+function toDashDay(value: string): string {
+  const iso = toIsoDay(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : value.trim();
+}
+
+export function createDocumentsService(http: HttpClient, deps: DocumentProjectDeps = {}) {
   const kickoffRosterCache = new Map<number, string>();
 
   function mapRecordSummary(row: Record<string, unknown>, scope: ProjectRecordScope, idx = 0): ProjectRecord {
     const id = posInt(row.id ?? row.reqDocId ?? row.udDocId ?? row.srNo ?? row.meetingId) ?? (idx + 1);
     const prefix = scope === 'requirement' ? 'RD' : scope === 'understanding' ? 'UD' : 'KO';
+    const refKeys = scope === 'requirement'
+      ? ['reference', 'rdId', 'rdNumber', 'docNumber']
+      : scope === 'understanding'
+        ? ['reference', 'udId', 'udNumber', 'docNumber']
+        : ['reference', 'meetingNo', 'docNumber'];
     return {
       id,
-      reference: firstStr(row, ['reference', 'rdNumber', 'udNumber', 'docNumber', 'meetingNo'], `${prefix}-${id}`),
+      reference: firstStr(row, refKeys, `${prefix}-${id}`),
       date: firstStr(row, ['date', 'createdAt', 'submittedDate', 'meetingDate']),
       status: firstStr(row, ['status', 'rdStatus', 'udStatus'], scope === 'kickoff' ? 'Meeting Scheduled' : 'Pending'),
       format: firstStr(row, ['format', 'typesMeeting', 'meetingType']),
@@ -86,8 +101,8 @@ export function createDocumentsService(http: HttpClient) {
       designation: ['designation'],
       productManager: ['productManager', 'productionManager'],
       function: ['function', 'functionName'],
-      suite: ['suite', 'productSuit'],
-      tool: ['tool', 'productTool'],
+      suite: ['suite', 'productSuit', 'productSuite'],
+      tool: ['tool', 'productTool', 'securityTool'],
       projectDescription: ['projectDescription'],
       objectives: ['objectives'],
       projectScope: ['projectScope', 'scope'],
@@ -100,7 +115,7 @@ export function createDocumentsService(http: HttpClient) {
       rejectedDate: ['rejectedDate', 'rejectedMDDate'],
       rejectionReason: ['rejectionReason', 'rejectMDReason'],
       understandingNote: ['understandingNote', 'udNote'],
-      requirementReference: ['requirementReference', 'rdNumber'],
+      requirementReference: ['requirementReference', 'rdId', 'rdNumber'],
       teamLead: ['teamLead', 'teamLeader'],
       developers: ['developers'],
       conference: ['conference', 'typesMeeting'],
@@ -271,8 +286,21 @@ export function createDocumentsService(http: HttpClient) {
       const people = await readAssignOptionsForKickoff(grant, options.query, signal);
       const mappedPeople = people.map(({ id, name }) => ({ id, label: name }));
       if (scope === 'requirement') {
+        const project = deps.ensureProject
+          ? await deps.ensureProject(grant, projectId, signal).catch(() => null)
+          : null;
+        const poNumber = project?.reference && /^PO-/i.test(project.reference) ? project.reference : `PO-${projectId}`;
         return {
-          links: [{ id: projectId, reference: `PO-${projectId}`, orderId: projectId, purchaseOrder: `PO-${projectId}`, suite: '', tool: '', productManager: '', function: '' }],
+          links: [{
+            id: projectId,
+            reference: poNumber,
+            orderId: projectId,
+            purchaseOrder: poNumber,
+            suite: project?.suite || 'Default',
+            tool: project?.tool || 'Default',
+            productManager: '',
+            function: project?.function || 'Implementation',
+          }],
           next: null,
           leads: mappedPeople,
           developers: mappedPeople,
@@ -280,20 +308,75 @@ export function createDocumentsService(http: HttpClient) {
       }
       const { status, data } = await http.request(ENDPOINTS.documents.requirements, { method: 'GET', signal, token: grant.sessionToken });
       const rows = status < 400 ? asList(data, ['documents', 'requirements', 'items', 'data']) : [];
-      const links = rows.slice(0, 30).map((row, idx) => {
+      const q = (options.query ?? '').trim().toLowerCase();
+      const mappedLinks = rows.map((row, idx) => {
         const id = posInt(row.id ?? row.reqDocId ?? row.srNo) ?? (idx + 1);
         return {
           id,
-          reference: firstStr(row, ['reference', 'rdNumber'], `RD-${id}`),
+          reference: firstStr(row, ['reference', 'rdId', 'rdNumber'], `RD-${id}`),
           orderId: posInt(row.orderId) ?? id,
           purchaseOrder: firstStr(row, ['poNumber', 'purchaseOrder'], `PO-${id}`),
-          suite: firstStr(row, ['productSuit', 'suite']),
-          tool: firstStr(row, ['productTool', 'tool']),
+          suite: firstStr(row, ['productSuit', 'productSuite', 'suite']),
+          tool: firstStr(row, ['productTool', 'securityTool', 'tool']),
           productManager: firstStr(row, ['productManager']),
           function: firstStr(row, ['functionName', 'function']),
         };
       });
+      const links = (q
+        ? mappedLinks.filter((item) => [item.reference, item.purchaseOrder, item.suite, item.tool].join(' ').toLowerCase().includes(q))
+        : mappedLinks).slice(0, 30);
       return { links, next: null, leads: mappedPeople, developers: mappedPeople };
+    },
+
+    async createProjectDocument(grant: Grant, draft: DocumentDraft, signal?: AbortSignal): Promise<number> {
+      const poNumber = draft.meta?.purchaseOrder?.trim() || `PO-${draft.orderId || draft.id}`;
+      const suite = draft.meta?.suite?.trim() || 'Default';
+      const tool = draft.meta?.tool?.trim() || 'Default';
+      const functionName = draft.meta?.functionName?.trim() || 'Implementation';
+      const productManager = draft.meta?.productManager?.trim();
+      const isReq = draft.scope === 'requirement';
+      const path = isReq ? ENDPOINTS.documents.requirements : ENDPOINTS.documents.understandings;
+      const body: Record<string, string> = isReq ? {
+        poNumber,
+        productSuit: suite,
+        securityTool: tool,
+        functionName,
+        note: (draft.fields.requirementNote ?? '').trim(),
+      } : {
+        poNumber,
+        productSuite: suite,
+        securityTool: tool,
+        rdId: draft.meta?.requirementReference?.trim() || (draft.requirementId ? `RD-${draft.requirementId}` : 'NA'),
+        functionName,
+        teamLeader: draft.meta?.teamLeader?.trim() || 'NA',
+        developers: draft.meta?.developers?.trim() || 'NA',
+        udNote: (draft.fields.understandingNote ?? '').trim(),
+        projectDesc: (draft.fields.projectDescription ?? '').trim(),
+        projectObj: (draft.fields.objectives ?? '').trim(),
+        projectScope: (draft.fields.projectScope ?? '').trim(),
+        functionalRequirement: (draft.fields.functional ?? '').trim(),
+        nonFunctionalRequirement: (draft.fields.nonfunctional ?? '').trim(),
+        technicalRequirement: (draft.fields.technical ?? '').trim(),
+        projectStartDate: toDashDay(draft.fields.start ?? ''),
+        projectEndDate: toDashDay(draft.fields.end ?? ''),
+      };
+      if (productManager) body.productManager = productManager;
+
+      const { status, data } = await http.request(path, {
+        method: 'POST',
+        body,
+        signal,
+        token: grant.sessionToken,
+      });
+      if (status === 404) throw new AuthError('not-found');
+      if (status === 400 || status === 413) throw new AuthError('invalid-document');
+      if (status === 409) throw new AuthError('document-conflict');
+      if (status >= 400) throw new AuthError('unavailable');
+      const root = asRecord(data);
+      const row = asRecord(root?.data ?? root?.document ?? root?.item ?? data) ?? {};
+      const createdId = posInt(row.id ?? row.reqDocId ?? row.udDocId ?? row.srNo);
+      if (!createdId) throw new AuthError('bad-response');
+      return createdId;
     },
 
     async kickoffMeetings(grant: Grant, query?: string, before?: number, signal?: AbortSignal) {
