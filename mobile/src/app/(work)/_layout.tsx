@@ -7,6 +7,7 @@ import { canOpenSales } from '../../domain/future/sales-contract';
 import { canOpenOrders } from '../../domain/future/orders-contract';
 import { canOpenSpecialist } from '../../domain/future/specialist-contract';
 import { taskActivityRead } from '../../domain/tasks/task-register';
+import { canReadDirectReports } from '../../domain/tasks/tasks-contract';
 import { hasServiceTab } from '../../domain/helpdesk/workspace-contract';
 import { isManagingDirector } from '../../domain/projects/md-home';
 import { hasNativeGlass, NativeTabBar } from '../../components/reusable/Glass';
@@ -20,7 +21,8 @@ export default function WorkLayout() {
   const reduced = useReducedMotion();
   if (state.kind !== 'active') return null;
   const { capabilities, role } = state.session.identity;
-  const canOpenWork = capabilities.includes('tasks.assigned-by-me') || capabilities.includes(taskActivityRead) || canOpenSpecialist(capabilities);
+  const canOpenWork = capabilities.includes('tasks.assigned-by-me') || capabilities.includes(taskActivityRead)
+    || canOpenSpecialist(capabilities) || canReadDirectReports(role, capabilities) || capabilities.includes('tasks.completion.review');
   const canOpenCommercial = canOpenSales(capabilities) || canOpenOrders(capabilities);
   const canOpenService = hasServiceTab(role);
   const canOpenMdHome = isManagingDirector(role);

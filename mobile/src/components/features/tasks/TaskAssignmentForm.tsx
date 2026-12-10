@@ -4,7 +4,7 @@ import { AuthError } from '../../../domain/errors';
 import type { Grant } from '../../../domain/auth/auth.contract';
 import { submissionKey } from '../../../domain/common/parsers';
 import { apiClient as authClient } from '../../../services/api/client';
-import { taskDay } from '../../../domain/projects/project-schedule';
+import { taskDay, taskDeadline } from '../../../domain/projects/project-schedule';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { useSession } from '../../../state/session';
 import type { DaywiseDraft, StandaloneTask, TaskAssignee, TaskTransfer } from '../../../domain/tasks/tasks-contract';
@@ -53,7 +53,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   const { after } = pages;
   const [selection, setSelection] = useState<{ person: TaskAssignee; revision: string | null } | null>(null);
   const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState({ module: '', description: '', start: '', due: '', weight: '', priority: 1 });
+  const [draft, setDraft] = useState({ module: '', description: '', start: '', due: '', dueTime: '', weight: '', priority: 1 });
   const [remark, setRemark] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -79,11 +79,17 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
     if (!authClient || state.kind !== 'active' || !selection || pending.current) return;
     const fields = { module: draft.module.trim(), description: draft.description.trim(), start: draft.start.trim(), due: draft.due.trim(),
       candidate: selection.person.key };
-    const daywise = { ...fields, priority: priorities[draft.priority], weight: draft.weight.trim() };
+    const dueDay = taskDay(fields.due);
+    const dueAt = target.kind === 'project' && dueDay !== null ? taskDeadline(dueDay, draft.dueTime) : null;
+    const daywise = { ...fields, priority: priorities[draft.priority], weight: draft.weight.trim(), ...(dueAt ? { dueAt } : {}) };
     if (create) {
       const first = taskDay(fields.start), last = taskDay(fields.due);
       if (!fields.module || !fields.description || first === null || last === null || last < first) {
         setError('Enter a title, description, and dates in schedule order.');
+        return;
+      }
+      if (target.kind === 'project' && !dueAt) {
+        setError('Enter a valid due time in HH:MM (24-hour time).');
         return;
       }
       if (!main && (!/^\d{1,3}(?:\.\d{1,2})?$/.test(daywise.weight) || Number(daywise.weight) > 100)) {
@@ -161,6 +167,9 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
             editable={!busy} testID="assignment-start" onChangeText={(start) => setDraft({ ...draft, start })} />
           <Field label="Due date" placeholder="DD.MM.YYYY" value={draft.due} maxLength={10}
             editable={!busy} testID="assignment-due" onChangeText={(due) => setDraft({ ...draft, due })} />
+          {target.kind === 'project' ? <Field label={`Due time · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`}
+            placeholder="HH:MM" value={draft.dueTime} maxLength={5} editable={!busy}
+            testID="assignment-due-time" onChangeText={(dueTime) => setDraft({ ...draft, dueTime })} /> : null}
           {!main ? <Field label="Weight (%)" placeholder="0–100" value={draft.weight} maxLength={6} editable={!busy}
             keyboardType="decimal-pad" testID="assignment-weight" onChangeText={(weight) => setDraft({ ...draft, weight })} /> : null}
         </>}
@@ -169,7 +178,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
         Keyboard.dismiss();
         if (!draft.module.trim() || !draft.description.trim()) setError('Enter the task title and description.');
         else { setError(''); setStep(2); }
-      }} /> : <Action label={busy ? 'Saving…' : main ? 'Create main task' : target.kind === 'project' && target.stage ? 'Add task to batch' : create ? 'Create task'
+      }} /> : <Action label={busy ? 'Saving…' : main ? 'Create main task' : target.kind === 'project' ? (target.stage ? 'Add task to batch' : 'Assign task') : create ? 'Create task'
         : target.kind === 'reassign' && target.stage ? 'Add to batch' : 'Confirm reassignment'} icon="check"
         onPress={() => void submit()} busy={busy} testID="assignment-submit" />}
       {create && step === 2 ? <TextAction label="Back to details" disabled={busy} onPress={() => {

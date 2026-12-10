@@ -4,7 +4,7 @@ import { AuthError } from '../../../domain/errors';
 import type { Grant } from '../../../domain/auth/auth.contract';
 import { apiClient as authClient } from '../../../services/api/client';
 import { useProtectedRead } from '../../../state/useProtectedRead';
-import { scheduleLabel, taskSchedule } from '../../../domain/projects/project-schedule';
+import { scheduleLabel, taskDueLabel, taskSchedule } from '../../../domain/projects/project-schedule';
 import { useSession } from '../../../state/session';
 import type { AssignedTask } from '../../../domain/tasks/tasks-contract';
 import { FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
@@ -14,12 +14,14 @@ import { TaskAssignmentForm, TaskReassignment } from '../tasks/TaskAssignmentFor
 import { BulkDaywiseForm } from '../tasks/TaskRegisters';
 import { TaskRecordDetails } from '../tasks/TaskRecordDetails';
 import { TaskWorkLog } from '../tasks/TaskWorkLog';
+import { TaskCompletionPanel } from '../tasks/TaskCompletionPanel';
 import { useReducedMotion } from '../../../theme/motion';
 import { createThemedStyles, usePalette } from '../../../theme/theme';
 
 const lanes = [
-  { name: 'To do', tone: 'todo', statuses: ['new', 'pending', 'open', 'to do', 'not started', 'backlog'] },
+  { name: 'To do', tone: 'todo', statuses: ['new', 'pending', 'open', 'to do', 'not started', 'backlog', 'changes requested'] },
   { name: 'In progress', tone: 'blue', statuses: ['in progress', 'working', 'started', 'in development'] },
+  { name: 'In review', tone: 'blue', statuses: ['awaiting team lead approval', 'awaiting reporting manager approval'] },
   { name: 'Done', tone: 'success', statuses: ['done', 'complete', 'completed', 'closed', 'resolved'] },
   { name: 'Other', tone: 'other', statuses: [] },
 ] as const;
@@ -36,7 +38,9 @@ function taskName(task: AssignedTask) {
   return task.module || 'Task ' + task.id;
 }
 
-export function ProjectTasks({ id, view, shift }: { id: number; view: TaskView | null; shift: number }) {
+export function ProjectTasks({ id, projectName, view, shift, onProjectChanged }: {
+  id: number; projectName: string; view: TaskView | null; shift: number; onProjectChanged: () => void;
+}) {
   const styles = useStyles();
   const type = useTypography();
   const { state } = useSession();
@@ -46,16 +50,17 @@ export function ProjectTasks({ id, view, shift }: { id: number; view: TaskView |
   const [creating, setCreating] = useState<'single' | 'batch' | null>(null);
   const [input, setInput] = useState('');
   const [term, setTerm] = useState('');
-  const [cursors, setCursors] = useState<number[]>([]);
+  const [cursors, setCursors] = useState<string[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [confirmation, setConfirmation] = useState('');
-  const before = cursors.at(-1);
+  const after = cursors.at(-1);
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
     if (!authClient) return Promise.reject(new AuthError('unavailable'));
-    return authClient.projectTasks(grant, id, { query: term, before }, signal);
-  }, [before, id, term]);
-  const { result, reload } = useProtectedRead(read);
+    return authClient.projectTasks(grant, id, { query: term, after }, signal);
+  }, [after, id, term]);
+  const { result, lastReady, reload } = useProtectedRead(read);
   const data = result.kind === 'ready' ? result.data : null;
+  const connected = !!data || (result.kind === 'loading' && !!lastReady);
   const selectedTask = data?.items.find((task) => task.id === selected);
   const open = (task: AssignedTask) => {
     setConfirmation('');
@@ -73,34 +78,35 @@ export function ProjectTasks({ id, view, shift }: { id: number; view: TaskView |
     setInput(''); setTerm(''); setCursors([]);
     setConfirmation(message);
     reload();
+    onProjectChanged();
   }
 
   if (!view) return null;
 
   return <View style={styles.pane}>
-    {canCreate ? <TextAction label="Create task" testID="open-create-task" onPress={() => {
+    {canCreate && connected ? <Action label="Assign task" testID="open-create-task" onPress={() => {
       setConfirmation('');
       setCreating('single');
     }} /> : null}
-    {canBatch ? <TextAction label="Create task batch" testID="open-daywise-batch" onPress={() => { setConfirmation(''); setCreating('batch'); }} /> : null}
-    <SearchField label="Search project tasks" placeholder="Task, assignee or status" value={input}
+    {canBatch && connected ? <TextAction label="Create task batch" testID="open-daywise-batch" onPress={() => { setConfirmation(''); setCreating('batch'); }} /> : null}
+    {connected ? <SearchField label="Search project tasks" placeholder="Task, assignee or status" value={input}
       onChange={setInput} onSubmit={() => search(input)} testID="project-task-search"
-      onClear={input || term ? () => { setInput(''); search(''); } : undefined} />
+      onClear={input || term ? () => { setInput(''); search(''); } : undefined} /> : null}
     {confirmation ? <Phase><Text accessibilityLiveRegion="polite" style={styles.success}>{confirmation}</Text></Phase> : null}
     {result.kind === 'loading' ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading project tasks…</Text> : null}
     {result.kind === 'error' ? <>
-      <FormMessage message={result.code === 'forbidden' || result.code === 'not-found'
-        ? 'These tasks are unavailable to your account.' : 'Couldn’t load project tasks.'} />
-      {result.code !== 'forbidden' && result.code !== 'not-found' ? <TextAction label="Try again" onPress={reload} /> : null}
+      <FormMessage message={result.code === 'not-found' ? 'Project assignments are unavailable on this server.'
+        : result.code === 'forbidden' ? 'These tasks are unavailable to your account.' : 'Couldn’t load project tasks.'} />
+      {result.code !== 'forbidden' ? <TextAction label="Try again" onPress={reload} /> : null}
     </> : null}
-    {data ? <Phase key={view + ':' + (before ?? 0) + ':' + term} shift={shift}>
+    {data ? <Phase key={view + ':' + (after ?? 'first') + ':' + term} shift={shift}>
       {data.items.length === 0 ? <View style={styles.empty}>
         <Text style={type.body}>{term ? 'No tasks match your search.' : 'No tasks are linked to this project for your account.'}</Text>
       </View> : view === 'board' ? <Board tasks={data.items} open={open} />
         : view === 'timeline' ? <Timeline tasks={data.items} open={open} />
           : <View style={styles.register}>{data.items.map((task) => <TaskButton key={task.id} task={task} open={open} />)}</View>}
-      {before || data.next ? <View style={styles.paging}>
-        {before ? <Action label="Previous page" icon="back" secondary onPress={() => setCursors((values) => values.slice(0, -1))} /> : null}
+      {after || data.next ? <View style={styles.paging}>
+        {after ? <Action label="Previous page" icon="back" secondary onPress={() => setCursors((values) => values.slice(0, -1))} /> : null}
         <Text style={type.caption}>Page {cursors.length + 1}</Text>
         {data.next !== null ? <Action label="Next page" secondary onPress={() => {
           if (data.next !== null) setCursors([...cursors, data.next]);
@@ -108,7 +114,7 @@ export function ProjectTasks({ id, view, shift }: { id: number; view: TaskView |
       </View> : null}
     </Phase> : null}
     {selectedTask ? <TaskDetails task={selectedTask} close={() => setSelected(null)}
-      onChanged={(message) => { setSelected(null); setConfirmation(message); reload(); }} /> : null}
+      onChanged={(message) => { setSelected(null); setConfirmation(message); reload(); onProjectChanged(); }} /> : null}
     {(creating === 'single' && canCreate) || (creating === 'batch' && canBatch)
       ? <Modal visible transparent animationType={reduced ? 'none' : 'slide'} onRequestClose={() => {
         if (Keyboard.isVisible()) Keyboard.dismiss();
@@ -117,11 +123,12 @@ export function ProjectTasks({ id, view, shift }: { id: number; view: TaskView |
       <KeyboardAvoidingView style={styles.modal} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View accessibilityViewIsModal style={styles.sheet}>
           <View style={styles.sheetHeader}>
-            <Text accessibilityRole="header" style={styles.taskTitle}>{creating === 'batch' ? 'Create task batch' : 'Create project task'}</Text>
+            <Text accessibilityRole="header" style={styles.taskTitle}>{creating === 'batch' ? 'Create task batch' : 'Assign task'}</Text>
+            <Text style={type.caption}>{projectName}</Text>
           </View>
           <ScrollView style={styles.sheetScroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             {creating === 'batch' ? <BulkDaywiseForm id={id} close={() => setCreating(null)} done={(count) => created(`${count} tasks created`)} />
-              : <TaskAssignmentForm target={{ kind: 'project', id }} cancel={() => setCreating(null)} onDone={(taskId) => created(`Task T-${taskId} created`)} />}
+              : <TaskAssignmentForm target={{ kind: 'project', id }} cancel={() => setCreating(null)} onDone={() => created('Task assigned')} />}
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -133,14 +140,15 @@ function TaskButton({ task, open, board = false }: { task: AssignedTask; open: (
   const color = usePalette();
   const styles = useStyles();
   const type = useTypography();
+  const due = taskDueLabel(task);
   return <Pressable accessibilityRole="button" testID={'project-task-' + task.id} onPress={() => open(task)}
     style={({ pressed }) => [board ? styles.card : styles.listRow, pressed && styles.pressed]}>
     <View style={styles.taskHeading}>
-      <Text style={styles.taskId}>T-{task.id}</Text>
+      <Text style={styles.taskId}>{task.reference}</Text>
       <Text style={[styles.status, { color: color[lanes[laneIndex(task.status)].tone] }]}>{task.status || 'No status'}</Text>
     </View>
     <Text style={styles.taskTitle}>{taskName(task)}</Text>
-    {task.developer || task.due ? <Text style={type.caption}>{[task.developer, task.due ? 'Due ' + task.due : ''].filter(Boolean).join(' · ')}</Text> : null}
+    {task.developer || due ? <Text style={type.caption}>{[task.developer, due ? 'Due ' + due : ''].filter(Boolean).join(' · ')}</Text> : null}
   </Pressable>;
 }
 
@@ -241,7 +249,8 @@ function TaskDetails({ task, close, onChanged }: { task: AssignedTask; close: ()
           {task.dateAccess ? <TaskDatePanel id={task.id}
             onChanged={(action) => onChanged(action === 'request' ? 'Date request sent' : 'Dates approved')} /> : null}
           {task.reassignable ? <TaskReassignment id={task.id} onDone={() => onChanged('Task reassigned')} /> : null}
-          {task.workLog ? <TaskWorkLog id={task.id} onComplete={() => onChanged('Task T-' + task.id + ' completed')} /> : null}
+          <TaskCompletionPanel id={task.id} onChanged={onChanged} />
+          {task.workLog ? <TaskWorkLog id={task.id} /> : null}
           <TaskRecordDetails task={task} datesInPanel={task.dateAccess} showStatus />
         </ScrollView>
       </View>

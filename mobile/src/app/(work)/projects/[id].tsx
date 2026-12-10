@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { I18nManager, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Animated, Easing, I18nManager, Text, View } from 'react-native';
 import { AuthError } from '../../../domain/errors';
 import type { Grant } from '../../../domain/auth/auth.contract';
+import type { ProjectProgress } from '../../../domain/projects/projects-contract';
 import { apiClient as authClient } from '../../../services/api/client';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { useSession } from '../../../state/session';
@@ -14,6 +15,7 @@ import { ProjectTasks, type TaskView } from '../../../components/features/projec
 import { TaskRegister } from '../../../components/features/tasks/TaskRegisters';
 import { WorkspaceTabs } from '../../../components/reusable/Workspace';
 import { createThemedStyles } from '../../../theme/theme';
+import { useReducedMotion } from '../../../theme/motion';
 
 const views = ['List', 'Board', 'Timeline', 'Records'] as const;
 const taskViews: TaskView[] = ['list', 'board', 'timeline'];
@@ -35,8 +37,8 @@ export default function ProjectDetailScreen() {
     if (!authClient) return Promise.reject(new AuthError('unavailable'));
     return authClient.project(grant, projectId, signal);
   }, [projectId]);
-  const { result, reload } = useProtectedRead(read);
-  const item = result.kind === 'ready' ? result.data : null;
+  const { result, lastReady, reload } = useProtectedRead(read);
+  const item = result.kind === 'ready' ? result.data : result.kind === 'loading' ? lastReady : null;
   const missing = result.kind === 'error' && (result.code === 'not-found' || result.code === 'forbidden');
 
   return <Screen keyboard workspace>
@@ -54,12 +56,14 @@ export default function ProjectDetailScreen() {
           <Text accessibilityRole="header" style={styles.title}>{item.name || 'Unnamed project'}</Text>
           {item.customer ? <Text style={type.body}>{item.customer}</Text> : null}
         </View>
+        {item.progress ? <ProgressSummary progress={item.progress} /> : null}
         {showMain && canReadMain ? <TaskRegister key={item.id} project={item} close={() => setShowMain(false)} /> : <>
         {canReadMain ? <TextAction label="Main tasks" testID="open-main-tasks" onPress={() => setShowMain(true)} /> : null}
         {canReadTasks ? <WorkspaceTabs labels={views} index={pane.index} onSelect={(index) => setPane((current) => index === current.index ? current : {
           index, shift: 18 * Math.sign(index - current.index) * (I18nManager.isRTL ? -1 : 1),
         })} /> : null}
-        {canReadTasks ? <ProjectTasks key={item.id} id={item.id} view={records ? null : taskViews[pane.index]} shift={pane.shift} /> : null}
+        {canReadTasks ? <ProjectTasks key={item.id} id={item.id} projectName={item.name}
+          view={records ? null : taskViews[pane.index]} shift={pane.shift} onProjectChanged={reload} /> : null}
         {records ? <Phase shift={pane.shift}>
           <DetailRecord rows={[
             ['Product suite', item.suite], ['Product tool', item.tool], ['Function', item.function], ['Responsibility', item.responsibility],
@@ -68,13 +72,46 @@ export default function ProjectDetailScreen() {
         </Phase> : null}
         </>}
       </Phase> : <Text accessibilityRole="header" style={type.title}>Project</Text>}
-      {result.kind === 'loading' ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading project…</Text> : null}
+      {result.kind === 'loading' && !item ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading project…</Text> : null}
       {result.kind === 'error' ? <>
         <FormMessage message={missing ? 'This project is unavailable to your account.' : 'Couldn’t load this project.'} />
         {missing ? null : <TextAction label="Try again" onPress={reload} />}
       </> : null}
     </View>
   </Screen>;
+}
+
+function ProgressSummary({ progress }: { progress: ProjectProgress }) {
+  const styles = useStyles();
+  const type = useTypography();
+  const reduced = useReducedMotion();
+  const fraction = progress.total ? progress.completed / progress.total : 0;
+  const [fill] = useState(() => new Animated.Value(reduced ? fraction : 0));
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (reduced) { fill.setValue(fraction); return; }
+    const movement = Animated.timing(fill, { toValue: fraction, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    movement.start();
+    return () => movement.stop();
+  }, [fill, fraction, reduced]);
+  const direction = I18nManager.isRTL ? 1 : -1;
+  return <View style={styles.section}>
+    <View style={styles.progressHeader}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Project progress</Text>
+      {progress.total ? <Text style={type.body}>{Math.round(fraction * 100)}%</Text> : null}
+    </View>
+    {progress.total ? <>
+      <View accessibilityRole="progressbar" accessibilityLabel="Project completion"
+        accessibilityValue={{ min: 0, max: progress.total, now: progress.completed }} style={styles.track}
+        onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+        {width > 0 ? <Animated.View style={[styles.fill, {
+          transform: [{ translateX: reduced ? direction * width * (1 - fraction)
+            : fill.interpolate({ inputRange: [0, 1], outputRange: [direction * width, 0] }) }],
+        }]} /> : null}
+      </View>
+      <Text style={type.caption}>{progress.completed} done · {progress.open} open · {progress.overdue} overdue · {progress.blocked} blocked</Text>
+    </> : <Text style={type.caption}>No tasks yet</Text>}
+  </View>;
 }
 
 function ProjectRecordsPane({ id }: { id: number }) {
@@ -98,6 +135,9 @@ function ProjectRecordsPane({ id }: { id: number }) {
 }
 
 const useStyles = createThemedStyles((color) => ({
+  progressHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 6 },
+  track: { height: 7, borderRadius: 4, backgroundColor: color.raised, overflow: 'hidden' },
+  fill: { height: '100%', width: '100%', borderRadius: 4, backgroundColor: color.blue },
   content: { gap: 20, marginTop: 12 },
   heading: { gap: 8 },
   success: { color: color.success, fontSize: 16, fontWeight: '600' },
