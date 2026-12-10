@@ -154,7 +154,10 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
         return axiosOk(req, { id: 6, projectName: 'New Proj' });
       }
       if (parsed.pathname === '/api/mobile/projects/5') {
-        return axiosOk(req, { ...project, progress: { total: 3, open: 2, completed: 1, overdue: 1, blocked: 0 } });
+        return axiosOk(req, {
+          status: 'success',
+          data: { ...project, progress: { total: 3, open: 2, completed: 1, overdue: 1, blocked: 0 } },
+        });
       }
       if (parsed.pathname === '/api/mobile/projects/5/tasks') {
         return axiosOk(req, { items: [task], nextCursor: 'task-page-2' });

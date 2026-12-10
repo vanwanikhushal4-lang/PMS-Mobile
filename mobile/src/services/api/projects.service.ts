@@ -141,7 +141,7 @@ export function createMastersAndProjectsService(http: HttpClient) {
     });
     if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
     const body = asRecord(data);
-    const row = asRecord(body?.project ?? body?.item) ?? body;
+    const row = asRecord(body?.project ?? body?.item ?? body?.data) ?? body;
     if (!row || (posInt(row.id) ?? posInt(row.projectId)) !== id) throw new AuthError('bad-response');
     return mapProject(row, id);
   }
