@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, Text, View } from 'react-native';
+import { TaskDatePicker } from './TaskSchedulePickers';
 import { AuthError } from '../../../domain/errors';
 import type { Grant } from '../../../domain/auth/auth.contract';
 import { apiClient as authClient } from '../../../services/api/client';
@@ -170,11 +171,14 @@ export function DateProposalFields({ start, due, reason, onStart, onDue, onReaso
   onDue: (value: string) => void; onReason: (value: string) => void; busy?: boolean; requireReason?: boolean;
 }) {
   const styles = useStyles();
+  const [picker, setPicker] = useState<'start' | 'due' | null>(null);
   return <>
-    {start !== undefined ? <Field label="Proposed start date" placeholder="DD.MM.YYYY" value={start}
-      onChangeText={onStart} maxLength={10} editable={!busy} testID="date-request-start" /> : null}
-    <Field label="Proposed due date" placeholder="DD.MM.YYYY" value={due} onChangeText={onDue}
-      maxLength={10} editable={!busy} testID="date-request-due" />
+    {start !== undefined ? <TaskDatePicker label="Proposed start date" value={start} disabled={busy} testID="date-request-start"
+      expanded={picker === 'start'} toggle={() => setPicker(picker === 'start' ? null : 'start')}
+      onSelect={(date) => { onStart(date); setPicker(null); }} /> : null}
+    <TaskDatePicker label="Proposed due date" value={due} near={start} disabled={busy} testID="date-request-due"
+      expanded={picker === 'due'} toggle={() => setPicker(picker === 'due' ? null : 'due')}
+      onSelect={(date) => { onDue(date); setPicker(null); }} />
     <Field label="Reason" placeholder={requireReason ? 'Required' : start !== undefined ? 'Required if the start date changes' : 'Optional'}
       value={reason} onChangeText={onReason} multiline autoCapitalize="sentences" maxLength={255} editable={!busy}
       testID="date-request-reason" style={styles.reason} />

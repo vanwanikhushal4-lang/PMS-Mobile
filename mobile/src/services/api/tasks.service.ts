@@ -524,7 +524,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       signal?: AbortSignal,
     ) {
       const payload = {
-        startDate: toIsoDay(start ?? due),
+        ...(start?.trim() ? { startDate: toIsoDay(start) } : {}),
         endDate: toIsoDay(due),
         reason,
       };

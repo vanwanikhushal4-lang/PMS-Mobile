@@ -192,6 +192,15 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
       if (parsed.pathname === '/api/mobile/tasks/16357/date-history') {
         return axiosOk(req, { startDate: '2026-12-04', endDate: '2026-12-06', history: [] });
       }
+      if (parsed.pathname === '/api/mobile/tasks/16357/date-request') {
+        const body = JSON.parse(req.data);
+        if (body.endDate === '2026-12-12') {
+          assert.deepEqual(body, { endDate: '2026-12-12', reason: 'Due date only' });
+        } else {
+          assert.equal(body.startDate, '2026-12-05');
+        }
+        return axiosOk(req, { status: 'success' });
+      }
       if (parsed.pathname === '/api/mobile/documents/requirements') {
         return axiosOk(req, [{ id: 1, rdNumber: 'RD-1', status: 'RD Pending For Approval', projectId: 5 }]);
       }
@@ -276,6 +285,7 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
 
   await client.logProgress(grant, 16357, 'Checked API');
   await client.requestTaskDates(grant, 16357, { start: '05.12.2026', due: '10.12.2026', reason: 'Testing' });
+  await client.requestTaskDates(grant, 16357, { due: '12.12.2026', reason: 'Due date only' });
   await client.approveTaskDates(grant, 16357, 'rev');
 
   const rdDetail = await client.projectRecordDetail(grant, { scope: 'requirement', id: 5, recordId: 1 });
