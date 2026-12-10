@@ -1,3 +1,4 @@
+import { CatalogUnavailable } from '../../reusable/CatalogPages';
 import { getDocumentAsync } from 'expo-document-picker';
 import { useCallback, useRef, useState } from 'react';
 import { Keyboard, Text, View } from 'react-native';
@@ -16,7 +17,7 @@ import { writeOrder, type OrderPickedFiles } from '../../../services/files/file-
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { Field, FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
 import { Action, useTypography } from '../../reusable/Primitives';
-import { SalesChoice, salesError, useSalesOperation } from '../sales/SalesControls';
+import { SalesChoice, useSalesOperation } from '../sales/SalesControls';
 import { createThemedStyles } from '../../../theme/theme';
 
 type EditorProps = { detail?: OrderDetail; operation: OrderOperation; role?: OrderRole; cancel: () => void; onSaved: (detail: OrderDetail) => void };
@@ -80,8 +81,7 @@ export function OrderEditor({ detail, operation, role, cancel, onSaved }: Editor
       }} /> : null}
     {result.kind === 'loading' && requiresOptions ? <Text style={type.caption}>Loading order options…</Text> : null}
     {result.kind === 'error' ? <>
-      <FormMessage message={salesError(result.code)} />
-      {result.code !== 'forbidden' ? <TextAction label="Retry options" onPress={reload} /> : null}
+      <CatalogUnavailable code={result.code} onRetry={reload} />
     </> : null}
     <>
       {operation === 'create' || operation === 'repair-sales' || operation === 'manual-edit' ? <DraftForm detail={detail} options={data}

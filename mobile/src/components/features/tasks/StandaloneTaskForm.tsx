@@ -5,8 +5,8 @@ import type { Grant } from '../../../domain/auth/auth.contract';
 import { apiClient as authClient } from '../../../services/api/client';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import type { StandaloneTask, TaskContext } from '../../../domain/tasks/tasks-contract';
-import { AccessRail, FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
-import { CatalogPageActions, useCatalogPages } from '../../reusable/CatalogPages';
+import { AccessRail, Phase, SearchField, TextAction } from '../../reusable/Access';
+import { CatalogUnavailable, CatalogPageActions, useCatalogPages } from '../../reusable/CatalogPages';
 import { Action, Icon, useTypography } from '../../reusable/Primitives';
 import { TaskAssignmentForm } from './TaskAssignmentForm';
 import { createThemedStyles, usePalette } from '../../../theme/theme';
@@ -52,8 +52,7 @@ export function StandaloneTaskForm({ cancel, onDone }: { cancel: () => void; onD
     <AccessRail labels={steps} index={context ? 1 : 0} />
     {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading your customer and product options…</Text> : null}
     {result.kind === 'error' ? <>
-      <FormMessage message={result.code === 'forbidden' ? 'Your account’s SCM roster could not be verified.' : 'Couldn’t load the available customer and product options.'} />
-      {result.code !== 'forbidden' ? <TextAction label="Try again" onPress={reload} /> : null}
+      <CatalogUnavailable code={result.code} onRetry={reload} />
       {result.code !== 'forbidden' && after ? <TextAction label="Back to first choices" onPress={pages.reset} /> : null}
     </> : null}
     {result.kind === 'ready' && context ? <>
@@ -94,6 +93,7 @@ function Choice({ label, items, value, onChange }: {
   const type = useTypography();
   return <View style={styles.choices}>
     <Text style={styles.label}>{label}</Text>
+    {!items.length ? <Text style={type.caption}>No choices available.</Text> : null}
     <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {items.map((item) => <Pressable key={item} accessibilityRole="radio" accessibilityState={{ checked: item === value }}
         onPress={() => onChange(item)} style={({ pressed }) => [styles.option, item === value && styles.active, pressed && styles.pressed]}>

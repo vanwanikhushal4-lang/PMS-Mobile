@@ -9,6 +9,7 @@ import type {
   StandaloneTask, TaskAssignee, TaskAssignees, TaskContext, TaskDates, TaskDraft, TaskTransfer, WorkLog, WorkLogEntry,
 } from '../../domain/tasks/tasks-contract.ts';
 import type { HttpClient } from './axios-client.ts';
+import { readOptionPayload } from './option-reader.ts';
 
 type ProjectDeps = {
   ensureProject: (grant: Grant, id: number, signal?: AbortSignal) => Promise<Project>;
@@ -115,20 +116,22 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
   }
 
   async function readAssignOptions(grant: Grant, query?: string, signal?: AbortSignal, after?: string, revision: string | null = null, projectId?: number) {
-    const { status, data } = await http.request(ENDPOINTS.tasks.assignOptions, {
-      method: 'GET',
+    const data = await readOptionPayload(http, ENDPOINTS.tasks.assignOptions, {
       query: { q: query || undefined, projectId, after: projectId === undefined ? undefined : after },
       signal,
       token: grant.sessionToken,
     });
-    if (status >= 400) throw new AuthError('unavailable');
     const body = asRecord(data) ?? {};
-    const rows = Array.isArray(data) ? data : asList(body, ['assignees', 'users', 'items', 'options', 'data']);
+    const list = body.assignees ?? body.users ?? body.items ?? body.options ?? body.data ?? data;
+    if (!Array.isArray(list)) throw new AuthError('bad-response');
+    const rows = list;
     const mapped: TaskAssignee[] = [];
+    const seen = new Set<string>();
     for (const entry of rows) {
       if (typeof entry === 'string') {
         const name = entry.trim();
-        if (!name || projectId !== undefined) continue;
+        if (!name || projectId !== undefined || seen.has(name)) continue;
+        seen.add(name);
         const person = { key: name, name, role: '', lead: '', manager: '' };
         assigneeCache.set(person.key, person);
         mapped.push(person);
@@ -141,7 +144,8 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       const key = projectId === undefined
         ? firstStr(row, ['key', 'employeeId', 'username', 'id'], name)
         : firstStr(row, ['employeeId', 'assigneeId', 'id', 'key']);
-      if (!key) continue;
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
       const person: TaskAssignee = {
         key,
         name,

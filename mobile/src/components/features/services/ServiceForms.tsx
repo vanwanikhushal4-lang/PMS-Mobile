@@ -1,3 +1,4 @@
+import { CatalogUnavailable } from '../../reusable/CatalogPages';
 import { usePreventRemove } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Keyboard, Text, View } from 'react-native';
@@ -57,8 +58,8 @@ export function ServiceEditor({ editor, role, cancel, onSaved, check }: Props & 
       onSubmit={() => { Keyboard.dismiss(); setQuery(search.trim()); }}
       onClear={search || query ? () => { setSearch(''); setQuery(''); } : undefined} testID="service-requester-search" /> : null}
     {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading form…</Text> : null}
-    {result.kind === 'ready' && !schema ? <DeskReadError code="bad-response" reload={reload} /> : null}
-    {result.kind === 'error' ? <DeskReadError code={result.code} reload={reload} /> : null}
+    {result.kind === 'ready' && !schema ? <CatalogUnavailable code="bad-response" onRetry={reload} /> : null}
+    {result.kind === 'error' ? <CatalogUnavailable code={result.code} onRetry={reload} /> : null}
     {schema ? <>
       {allowBehalf && !item ? <DeskChoices label="Requester" prefix="service-requester"
         options={[self, ...schema.requesters]} selected={recipient} selectedLabel={recipient ? schema.requester?.label : self.label}

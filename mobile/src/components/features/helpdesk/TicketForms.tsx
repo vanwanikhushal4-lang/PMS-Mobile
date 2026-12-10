@@ -1,3 +1,4 @@
+import { CatalogUnavailable } from '../../reusable/CatalogPages';
 import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { useCallback, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
@@ -11,7 +12,7 @@ import { saveDeskTicket, selectedFile } from '../../../services/files/file-trans
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { Field, FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
 import { Action, Icon, useTypography } from '../../reusable/Primitives';
-import { SalesChoice, salesError, useSalesOperation } from '../sales/SalesControls';
+import { SalesChoice, useSalesOperation } from '../sales/SalesControls';
 import { createThemedStyles } from '../../../theme/theme';
 
 type Props = { role?: HelpdeskRole; cancel: () => void; onSaved: (item: TicketDetail) => void };
@@ -87,8 +88,7 @@ export function TicketCreateForm({ kind, role, allowBehalf, cancel, onSaved }: P
       }} testID="ticket-options-search" /> : null}
     {result.kind === 'loading' ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading service catalog…</Text> : null}
     {result.kind === 'error' ? <>
-      <FormMessage message={salesError(result.code)} />
-      {result.code === 'forbidden' ? null : <TextAction label="Retry options" onPress={reload} />}
+      <CatalogUnavailable code={result.code} onRetry={reload} />
     </> : null}
     {allowBehalf && kind === 'incident' && options ? <DeskChoices label="Requester" prefix="ticket-requester"
       options={[self, ...options.requesters.filter(({ id }) => id !== self.id)]} selected={recipient.id} selectedLabel={recipient.label}

@@ -1,3 +1,4 @@
+import { CatalogUnavailable } from '../../reusable/CatalogPages';
 import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { useCallback, useRef, useState } from 'react';
 import { Keyboard, Text, View } from 'react-native';
@@ -15,7 +16,7 @@ import {
 import { submitSales, type SalesUploads } from '../../../services/files/file-transfer';
 import { Field, FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
 import { Action, useTypography } from '../../reusable/Primitives';
-import { SalesChoice, salesError, SalesTotalsCard, useSalesOperation } from './SalesControls';
+import { SalesChoice, SalesTotalsCard, useSalesOperation } from './SalesControls';
 import { createThemedStyles } from '../../../theme/theme';
 
 export type SalesFormMode = { kind: SalesKind; operation: SalesDraft['operation']; record?: SalesDetail };
@@ -182,8 +183,7 @@ export function SalesForm({ mode, role, cancel, onSaved }: {
       }} testID="sales-options-search" /> : null}
     {result.kind === 'loading' ? <Text style={type.caption}>Loading eligible options…</Text> : null}
     {result.kind === 'error' ? <>
-      <FormMessage message={salesError(result.code)} />
-      {result.code !== 'forbidden' ? <TextAction label="Retry options" onPress={reload} /> : null}
+      <CatalogUnavailable code={result.code} onRetry={reload} />
     </> : null}
     {!quick && options ? <>
       {isLicenseCreation ? <ChoiceSet label="Approved proposal" id="source" selected={source ? source.kind + '-' + source.id : undefined}

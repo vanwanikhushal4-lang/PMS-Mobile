@@ -9,7 +9,7 @@ import { useProtectedRead } from '../../../state/useProtectedRead';
 import { useSession } from '../../../state/session';
 import type { DaywiseDraft, StandaloneTask, TaskAssignee, TaskTransfer } from '../../../domain/tasks/tasks-contract';
 import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
-import { CatalogPageActions, useCatalogPages } from '../../reusable/CatalogPages';
+import { CatalogUnavailable, CatalogPageActions, useCatalogPages } from '../../reusable/CatalogPages';
 import { Action, Icon, useTypography } from '../../reusable/Primitives';
 import { WorkspaceTabs } from '../../reusable/Workspace';
 import { createThemedStyles, usePalette } from '../../../theme/theme';
@@ -189,8 +189,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
         onSubmit={() => search(query)} onClear={query || term ? () => { setQuery(''); search(''); } : undefined} testID="assignment-search" />
       {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading eligible assignees…</Text> : null}
       {result.kind === 'error' ? <>
-        <FormMessage message={assignmentError(result.code ? new AuthError(result.code) : null)} />
-        <TextAction label="Try again" onPress={reload} />
+        <CatalogUnavailable code={result.code} onRetry={reload} />
         {after ? <TextAction label="Back to first choices" onPress={pages.reset} /> : null}
       </> : null}
       {result.kind === 'ready' ? <>

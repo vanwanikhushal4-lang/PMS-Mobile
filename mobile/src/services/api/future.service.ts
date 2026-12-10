@@ -35,6 +35,7 @@ import { decodePublishTree, decodePurchaseOrder, decodePurchaseOrders, type Publ
 import { decodeTaskRegister, type ActivityFilter, type TaskArchiveTarget } from '../../domain/tasks/task-register.ts';
 import { decodeAssignedTasks, type DaywiseDraft, type MainTaskDraft } from '../../domain/tasks/tasks-contract.ts';
 import type { HttpClient } from './axios-client.ts';
+import { readOptionPayload } from './option-reader.ts';
 
 function jsonObject(value: unknown): Record<string, unknown> {
   const rec = asRecord(value);
@@ -162,12 +163,16 @@ export function createFutureModulesService(http: HttpClient) {
 
     // Services
     async serviceCatalog(grant: Grant, params: { query?: string; previewRole?: ServiceRole }, signal?: AbortSignal) {
-      const data = decodeServiceCatalog(await postFuture('services/catalog', params, grant.sessionToken, signal));
+      const data = decodeServiceCatalog(await readOptionPayload(http, 'services/catalog', {
+        method: 'POST', body: params, token: grant.sessionToken, signal,
+      }));
       if (!data) throw new AuthError('bad-response');
       return data;
     },
     async serviceForm(grant: Grant, catalogId: string, params: { requesterId?: string; query?: string; previewRole?: ServiceRole }, signal?: AbortSignal) {
-      const data = decodeServiceForm(await postFuture('services/form', { ...params, catalogId }, grant.sessionToken, signal), catalogId);
+      const data = decodeServiceForm(await readOptionPayload(http, 'services/form', {
+        method: 'POST', body: { ...params, catalogId }, token: grant.sessionToken, signal,
+      }), catalogId);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
@@ -248,7 +253,7 @@ export function createFutureModulesService(http: HttpClient) {
       return data;
     },
     async orderOptions(grant: Grant, query?: string, previewRole?: OrderRole, signal?: AbortSignal) {
-      const data = decodeOrderOptions(await postFuture('orders/options', { query, previewRole }, grant.sessionToken, signal));
+      const data = decodeOrderOptions(await readOptionPayload(http, 'orders/options', { method: 'POST', body: { query, previewRole }, token: grant.sessionToken, signal }));
       if (!data) throw new AuthError('bad-response');
       return data;
     },
@@ -271,7 +276,7 @@ export function createFutureModulesService(http: HttpClient) {
       return data;
     },
     async salesOptions(grant: Grant, kind: SalesKind, query?: string, previewRole?: SalesRole, signal?: AbortSignal) {
-      const data = decodeSalesOptions(await postFuture('sales/options', { kind, query, previewRole }, grant.sessionToken, signal), kind);
+      const data = decodeSalesOptions(await readOptionPayload(http, 'sales/options', { method: 'POST', body: { kind, query, previewRole }, token: grant.sessionToken, signal }), kind);
       if (!data) throw new AuthError('bad-response');
       return data;
     },
@@ -305,7 +310,7 @@ export function createFutureModulesService(http: HttpClient) {
       return data;
     },
     async specialistOptions(grant: Grant, kind: SpecialistKind, params: { query?: string; previewRole?: SpecialistRole }, signal?: AbortSignal) {
-      const data = decodeSpecialistOptions(await postFuture('specialist/options', { kind, ...params }, grant.sessionToken, signal), kind);
+      const data = decodeSpecialistOptions(await readOptionPayload(http, 'specialist/options', { method: 'POST', body: { kind, ...params }, token: grant.sessionToken, signal }), kind);
       if (!data) throw new AuthError('bad-response');
       return data;
     },

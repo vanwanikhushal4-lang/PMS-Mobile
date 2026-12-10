@@ -1,3 +1,4 @@
+import { CatalogUnavailable } from '../../reusable/CatalogPages';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Animated, I18nManager, Keyboard, Pressable, Text, View } from 'react-native';
@@ -119,7 +120,7 @@ function RequestCatalog({ role, pick, canCreate }: { role?: ServiceRole; pick: (
       onSubmit={() => { Keyboard.dismiss(); setQuery(search.trim()); }}
       onClear={search || query ? () => { setSearch(''); setQuery(''); } : undefined} />
     {result.kind === 'loading' ? <Text style={type.caption}>Loading catalog…</Text> : null}
-    {result.kind === 'error' ? <DeskReadError code={result.code} reload={reload} /> : null}
+    {result.kind === 'error' ? <CatalogUnavailable code={result.code} onRetry={reload} /> : null}
     {result.kind === 'ready' && !result.data.length ? <Text style={type.body}>No services match this search.</Text> : null}
     {result.kind === 'ready' ? [true, false].map((general) => {
       const entries = result.data.filter(({ kind }) => (kind === 'catalog') === general);
