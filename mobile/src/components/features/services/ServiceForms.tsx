@@ -13,7 +13,6 @@ import { saveService } from '../../../services/files/file-transfer';
 import { Field, FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
 import { Action, DetailRecord, useTypography } from '../../reusable/Primitives';
 import { useSalesOperation } from '../sales/SalesControls';
-import { DeskReadError } from '../helpdesk/TicketRecord';
 import { DeskChoices, Evidence, useDeskAttachment } from '../helpdesk/TicketForms';
 
 type Props = { role?: ServiceRole; cancel: () => void; onSaved: (item: ServiceDetail) => void; check?: () => void };
