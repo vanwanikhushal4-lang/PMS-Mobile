@@ -6,6 +6,7 @@ import type { Grant } from '../../domain/auth/auth.contract';
 import { apiClient as authClient } from '../../services/api/client';
 import { useProtectedRead } from '../../state/useProtectedRead';
 import { canOpenSpecialist } from '../../domain/future/specialist-contract';
+import { isManagingDirector } from '../../domain/projects/md-home';
 import { taskDueLabel } from '../../domain/projects/project-schedule';
 import { canReadDirectReports } from '../../domain/tasks/tasks-contract';
 import { taskActivityRead } from '../../domain/tasks/task-register';
@@ -35,10 +36,12 @@ const teamViews = ['Direct reports', 'Daily work'] as const;
 export default function AssignedTasksScreen() {
   const styles = useStyles();
   const { state } = useSession();
+  const isMd = state.kind === 'active' && isManagingDirector(state.session.identity.role);
   const capabilities = state.kind === 'active' ? state.session.identity.capabilities : [];
   const canReadGeneral = capabilities.includes('tasks.assigned-by-me');
   const showTeam = state.kind === 'active' && canReadDirectReports(state.session.identity.role, capabilities);
-  const [view, setView] = useState<{ queue: number; task: number | null }>({ queue: 0, task: null });
+  const workspaceTitle = isMd ? 'Team' : 'My work';
+  const [view, setView] = useState<{ queue: number; task: number | null }>(() => ({ queue: isMd ? teamQueueIndex : 0, task: null }));
   const [creating, setCreating] = useState(false);
   const [activity, setActivity] = useState(false);
   const [specialist, setSpecialist] = useState(false);
@@ -59,7 +62,7 @@ export default function AssignedTasksScreen() {
     <View style={styles.content}><SpecialistWorkspace capabilities={capabilities} close={canReadGeneral || canReadActivity || showTeam ? () => setSpecialist(false) : undefined} /></View>
   </Screen>;
   if (!canReadGeneral && canReadActivity && !showTeam) return <Screen workspace>
-    <WorkspaceHeading title="My work" />
+    <WorkspaceHeading title={workspaceTitle} />
     <View style={styles.content}>
       {canReadSpecialist ? <TextAction label="Specialist work" material="glass" onPress={() => setSpecialist(true)} /> : null}
       {canReview ? <TextAction label="Completion reviews" onPress={() => setReviewing(true)} /> : null}
@@ -69,7 +72,7 @@ export default function AssignedTasksScreen() {
   if (!canReadGeneral && !showTeam && !canReview) return null;
 
   return <Screen workspace keyboard>
-    <WorkspaceHeading title={creating ? 'Create task' : !canReadGeneral ? 'Team' : 'My work'} />
+    <WorkspaceHeading title={creating ? 'Create task' : !canReadGeneral ? 'Team' : workspaceTitle} />
     {creating ? <View style={styles.content}><StandaloneTaskForm cancel={() => setCreating(false)} onDone={(id) => {
       setView({ queue: 1, task: id });
       setCreating(false);
