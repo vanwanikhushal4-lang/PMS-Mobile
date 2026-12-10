@@ -39,3 +39,24 @@ export function taskSchedule(tasks: readonly AssignedTask[]) {
 export function scheduleLabel(day: number, includeYear = false) {
   return (includeYear ? fullDateLabel : dateLabel).format(day * dayMs);
 }
+
+export function taskDeadline(day: number, clock: string) {
+  const time = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock.trim());
+  if (!time) return null;
+  const date = new Date(day * dayMs);
+  const hour = Number(time[1]);
+  const minute = Number(time[2]);
+  const local = new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), hour, minute);
+  return local.getHours() === hour && local.getMinutes() === minute ? local.toISOString() : null;
+}
+
+export function taskDueLabel(task: Pick<AssignedTask, 'due' | 'dueAt'>) {
+  if (task.dueAt) {
+    const time = new Date(task.dueAt);
+    if (Number.isFinite(time.getTime())) {
+      return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(time);
+    }
+  }
+  const day = taskDay(task.due);
+  return day === null ? '' : scheduleLabel(day, true);
+}

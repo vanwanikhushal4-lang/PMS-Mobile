@@ -2,7 +2,7 @@ import { ENDPOINTS } from '../../config/endpoints.ts';
 import type { Grant } from '../../domain/auth/auth.contract.ts';
 import { asList, asRecord, firstStr, posInt } from '../../domain/common/parsers.ts';
 import { AuthError } from '../../domain/errors.ts';
-import type { Project, ProjectDraft, ProjectPage } from '../../domain/projects/projects-contract.ts';
+import type { Project, ProjectDraft, ProjectPage, ProjectProgress } from '../../domain/projects/projects-contract.ts';
 import type { TaskContext } from '../../domain/tasks/tasks-contract.ts';
 import type { HttpClient } from './axios-client.ts';
 
@@ -13,27 +13,36 @@ function stringArray(value: unknown, keys: readonly string[]): string[] {
     .filter((entry): entry is string => entry.length > 0);
 }
 
+function readProgress(value: unknown): ProjectProgress | undefined {
+  const row = asRecord(value);
+  if (!row) return;
+  const { total, open, completed, overdue, blocked } = row;
+  const count = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+  if (count(total) && count(open) && count(completed) && count(overdue) && count(blocked)
+    && completed + open === total && overdue <= open && blocked <= open) {
+    return { total, open, completed, overdue, blocked };
+  }
+}
+
 export function createMastersAndProjectsService(http: HttpClient) {
   const defaultResponsibilities = ['Developer', 'Team Leader', 'Manager', 'Tester', 'Internal'];
-  const projectCache = new Map<number, Project>();
   const favoriteIds = new Set<number>();
 
   function mapProject(row: Record<string, unknown>, id: number): Project {
     const favorite = typeof row.favorite === 'boolean' ? row.favorite : favoriteIds.has(id);
     if (favorite) favoriteIds.add(id);
-    const project: Project = {
+    return {
       id,
-      name: firstStr(row, ['name', 'projectName', 'title'], `Project ${id}`),
+      name: firstStr(row, ['name', 'projectName', 'title'], 'Unnamed project'),
       customer: firstStr(row, ['customer', 'customerName', 'client']),
       function: firstStr(row, ['function', 'functionName']),
       responsibility: firstStr(row, ['responsibility']),
       suite: firstStr(row, ['suite', 'productSuit', 'productSuite', 'suit']),
       tool: firstStr(row, ['tool', 'productTool']),
-      reference: firstStr(row, ['reference', 'projectCode', 'code'], `P-${id}`),
+      reference: firstStr(row, ['reference', 'projectCode', 'code']),
       favorite,
+      progress: readProgress(row.progress),
     };
-    projectCache.set(id, project);
-    return project;
   }
 
   async function readPmsOptions(grant: Grant, productSuit?: string, signal?: AbortSignal) {
@@ -96,41 +105,26 @@ export function createMastersAndProjectsService(http: HttpClient) {
     if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
     const rows = asList(data, ['projects', 'items', 'data']);
     const seenIds = new Set<number>();
-    const pending: { row: Record<string, unknown>; fallbackSrNo: number | null }[] = [];
     const projects: Project[] = [];
 
     for (const row of rows) {
       const explicitId = posInt(row.id) ?? posInt(row.projectId);
-      if (explicitId !== null) {
-        if (seenIds.has(explicitId)) continue;
-        seenIds.add(explicitId);
-        projects.push(mapProject(row, explicitId));
-      } else {
-        pending.push({ row, fallbackSrNo: posInt(row.srNo) });
-      }
-    }
-
-    let nextSyntheticId = 1;
-    for (const { row, fallbackSrNo } of pending) {
-      let id = fallbackSrNo !== null && !seenIds.has(fallbackSrNo) ? fallbackSrNo : null;
-      if (id === null) {
-        while (seenIds.has(nextSyntheticId)) nextSyntheticId += 1;
-        id = nextSyntheticId;
-        nextSyntheticId += 1;
-      }
-      seenIds.add(id);
-      projects.push(mapProject(row, id));
+      if (explicitId === null || seenIds.has(explicitId)) continue;
+      seenIds.add(explicitId);
+      projects.push(mapProject(row, explicitId));
     }
     return projects;
   }
 
   async function ensureProject(grant: Grant, id: number, signal?: AbortSignal): Promise<Project> {
-    const cached = projectCache.get(id);
-    if (cached) return cached;
-    const list = await listAllProjects(grant, undefined, signal);
-    const found = list.find((item) => item.id === id);
-    if (!found) throw new AuthError('not-found');
-    return found;
+    const { status, data } = await http.request(ENDPOINTS.projects.detail(id), {
+      method: 'GET', signal, token: grant.sessionToken,
+    });
+    if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
+    const body = asRecord(data);
+    const row = asRecord(body?.project ?? body?.item) ?? body;
+    if (!row || (posInt(row.id) ?? posInt(row.projectId)) !== id) throw new AuthError('bad-response');
+    return mapProject(row, id);
   }
 
   return {
@@ -153,8 +147,6 @@ export function createMastersAndProjectsService(http: HttpClient) {
     async setProjectFavorite(_grant: Grant, id: number, favorite: boolean, _signal?: AbortSignal): Promise<void> {
       if (favorite) favoriteIds.add(id);
       else favoriteIds.delete(id);
-      const cached = projectCache.get(id);
-      if (cached) projectCache.set(id, { ...cached, favorite });
     },
 
     async projectCreateOptions(
@@ -208,7 +200,8 @@ export function createMastersAndProjectsService(http: HttpClient) {
       if (status >= 400) throw new AuthError('unavailable');
       const body = asRecord(data) ?? {};
       const row = asRecord(body.project ?? body.item ?? body) ?? {};
-      const createdId = posInt(row.id) ?? posInt(row.projectId) ?? posInt(row.srNo) ?? (Math.floor(Date.now() % 1_000_000) + 1000);
+      const createdId = posInt(row.id) ?? posInt(row.projectId) ?? posInt(row.srNo);
+      if (createdId === null) throw new AuthError('bad-response');
       return mapProject({
         name: firstStr(row, ['name', 'projectName'], draft.name.trim()),
         customer: firstStr(row, ['customer', 'customerName'], draft.context.customer),

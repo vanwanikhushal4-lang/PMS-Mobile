@@ -12,6 +12,10 @@ export type Project = {
   tool: string;
   reference: string;
   favorite: boolean;
+  progress?: ProjectProgress;
+};
+export type ProjectProgress = {
+  total: number; open: number; completed: number; overdue: number; blocked: number;
 };
 export type ProjectPage = { items: Project[]; next: number | null };
 export type ProjectDraft = { name: string; function: string; responsibility: string; context: TaskContext; requestKey: string };

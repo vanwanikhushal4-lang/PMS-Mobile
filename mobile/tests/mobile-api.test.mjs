@@ -117,6 +117,11 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
   const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
   const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
   const visited = [];
+  const project = { id: 5, projectName: 'PMS Mobile App', customerName: 'Example Company', productSuit: 'SecureIT', productTool: 'PMS', functionName: 'DEVELOPMENT', responsibility: 'Developer' };
+  const task = {
+    id: 16357, taskId: 'TSK-16357', title: 'Auth', status: 'OPEN', dateRequestStatus: 'PENDING',
+    project: { id: 5, name: 'PMS Mobile App' }, dueAt: '2026-12-06T12:30:00Z',
+  };
   const instance = createAxios({
     adapter: async (req) => {
       const parsed = new URL(req.url);
@@ -126,7 +131,12 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
         return axiosOk(req, { projectsCount: 3, pendingRequirements: 2, pendingUnderstandings: 1, openTickets: 4 });
       }
       if (parsed.pathname === '/api/mobile/notifications') {
-        return axiosOk(req, [{ id: 10, title: 'Outage notice', message: 'Planned maintenance', ticketId: 2 }]);
+        return axiosOk(req, parsed.searchParams.get('limit') === '50'
+          ? [{ id: 10, type: 'TASK', taskId: 12 }, { eventId: 'overdue-1', type: 'TASK_OVERDUE', taskId: 16357 }]
+          : [{ id: 10, title: 'Outage notice', message: 'Planned maintenance', ticketId: 2 }]);
+      }
+      if (parsed.pathname === '/api/mobile/users/me/direct-reports') {
+        return axiosOk(req, { directReportCount: 3, items: [{ id: 'emp-217', name: 'Example Developer' }], nextCursor: 'report-page-2' });
       }
       if (parsed.pathname === '/api/mobile/masters/pms-options') {
         return axiosOk(req, {
@@ -138,22 +148,40 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
         return axiosOk(req, { categories: ['IT Support'], subCategories1: ['Network'], priorities: ['High'], severities: ['Medium'] });
       }
       if (parsed.pathname === '/api/mobile/projects' && method === 'GET') {
-        return axiosOk(req, [{ id: 5, projectName: 'PMS Mobile App', customerName: 'Velox Solutions', productSuit: 'SecureIT', productTool: 'PMS', functionName: 'DEVELOPMENT', responsibility: 'Developer' }]);
+        return axiosOk(req, [project, { ...project, id: 4, projectName: 'Another Project' }, { ...project, id: null }]);
       }
       if (parsed.pathname === '/api/mobile/projects' && method === 'POST') {
         return axiosOk(req, { id: 6, projectName: 'New Proj' });
       }
-      if (parsed.pathname === '/api/mobile/projects/tasks') {
-        return axiosOk(req, [{ id: 16357, module: 'Auth', status: 'Pending', startDate: '2026-12-04', endDate: '2026-12-06' }]);
+      if (parsed.pathname === '/api/mobile/projects/5') {
+        return axiosOk(req, { ...project, progress: { total: 3, open: 2, completed: 1, overdue: 1, blocked: 0 } });
+      }
+      if (parsed.pathname === '/api/mobile/projects/5/tasks') {
+        return axiosOk(req, { items: [task], nextCursor: 'task-page-2' });
+      }
+      if (parsed.pathname === '/api/mobile/projects/4/tasks') {
+        return axiosOk(req, { items: [task] });
+      }
+      if (parsed.pathname === '/api/mobile/projects/3/tasks') {
+        return axiosOk(req, {}, 404);
+      }
+      if (parsed.pathname === '/api/mobile/tasks/assigned-to-me') {
+        return axiosOk(req, [task, { ...task, id: 16356, dateRequestStatus: 'REJECTED' }]);
       }
       if (parsed.pathname === '/api/mobile/tasks/assign-options') {
-        return axiosOk(req, [{ username: 'khushal', fullname: 'Khushal Vanwani', teamLeader: 'Manish Khedekar' }]);
+        assert.equal(parsed.searchParams.get('projectId'), '5');
+        return axiosOk(req, { items: [{ employeeId: 'emp-217', name: 'Example Developer' }] });
       }
       if (parsed.pathname === '/api/mobile/tasks' && method === 'POST') {
         const body = JSON.parse(req.data);
         assert.equal(body.startDate, '2026-12-04');
         assert.equal(body.endDate, '2026-12-06');
-        return axiosOk(req, { id: 16358 });
+        assert.equal(body.projectId, 5);
+        assert.equal(body.assigneeId, 'emp-217');
+        assert.equal(body.title, 'Auth');
+        assert.equal(body.dueAt, '2026-12-06T12:30:00Z');
+        assert.equal(req.headers.get('Idempotency-Key'), 'k2');
+        return axiosOk(req, { id: 16358, taskId: 'TSK-16358', project: task.project });
       }
       if (parsed.pathname === '/api/mobile/tasks/16357' && method === 'GET') {
         return axiosOk(req, { task: { id: 16357, status: 'In Progress', startDate: '2026-12-04', endDate: '2026-12-06' }, workLogs: [] });
@@ -201,9 +229,24 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
   assert.equal(deskOpts.categories[0].id, 'IT Support');
 
   const projects = await client.projects(grant, {});
-  assert.equal(projects.items[0].id, 5);
+  assert.deepEqual(projects.items.map(({ id }) => id), [5, 4]);
+  assert.equal((await client.project(grant, 5)).progress.completed, 1);
   const pTasks = await client.projectTasks(grant, 5, {});
   assert.equal(pTasks.items[0].id, 16357);
+  assert.equal(pTasks.next, 'task-page-2');
+  assert.equal((await client.projectTasks(grant, 5, { after: pTasks.next })).next, null);
+  await assert.rejects(() => client.projectTasks(grant, 4, {}), { code: 'bad-response' });
+  await assert.rejects(() => client.projectTasks(grant, 3, {}), { code: 'not-found' });
+  assert.deepEqual((await client.myTasks(grant)).items.map(({ project, status, dueAt, dateApproval }) =>
+    [project.id, status, dueAt, dateApproval]), [
+    [5, 'OPEN', task.dueAt, 'PENDING'],
+    [5, 'OPEN', task.dueAt, 'REJECTED'],
+  ]);
+  const roster = await client.directReports(grant);
+  assert.equal(roster.count, 3);
+  assert.deepEqual(roster.items.map(({ id }) => id), ['emp-217']);
+  assert.equal(roster.next, 'report-page-2');
+  assert.deepEqual((await client.taskAlerts(grant)).map(({ taskId }) => taskId), [16357]);
 
   const createdProj = await client.createProject(grant, {
     name: 'New Proj',
@@ -220,6 +263,7 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
     description: 'OTP',
     start: '04.12.2026',
     due: '06.12.2026',
+    dueAt: '2026-12-06T12:30:00Z',
     priority: 'Medium',
     weight: '5',
     candidate: assignees.items[0].key,
@@ -255,12 +299,98 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
   const ticket = await client.deskTicket(grant, { kind: 'incident', id: 2 });
   assert.equal(ticket.sla.policy, 'Gold SLA');
 
-  assert.ok(visited.includes('GET /api/mobile/projects/tasks?customer=Velox+Solutions&productSuit=SecureIT&productTool=PMS'));
+  assert.ok(visited.includes('GET /api/mobile/projects/5/tasks?after=task-page-2'));
+  assert.ok(!visited.some((route) => route.startsWith('GET /api/mobile/projects/tasks')));
   assert.ok(visited.includes('POST /api/mobile/tasks/16357/progress'));
   assert.ok(visited.includes('POST /api/mobile/tasks/16357/date-request'));
   assert.ok(visited.includes('POST /api/mobile/tasks/16357/date-approve'));
   assert.ok(visited.includes('POST /api/mobile/documents/kickoffs'));
   assert.ok(visited.includes('GET /api/mobile/tickets/2/sla'));
+});
+
+test('completion follows Team Lead approval and adds Reporting Manager approval for Admin escalations', async () => {
+  const config = resolveApiConfig('http://127.0.0.1:8123', true, true);
+  const grant = (role) => ({ sessionToken: `fixture.${role}.token`, expiresAt: Date.now() + 60_000 });
+  const at = '2026-12-10T11:30:00Z';
+  const event = (by, note) => ({ by, at, ...(note ? { note } : {}) });
+  const makeTask = (id, managerRequired) => ({
+    id, title: 'Review the deployment', reference: `TSK-${id}`, developer: 'Fixture Developer', status: 'OPEN',
+    project: { id: 84, name: 'Project A' }, completion: { stage: 'OPEN', revision: '1', managerRequired },
+  });
+  const tasks = [makeTask(9012, false), makeTask(9013, true)];
+  const instance = createAxios({ adapter: async (req) => {
+    const url = new URL(req.url);
+    const role = req.headers.get('Authorization').split('.')[1];
+    const write = req.method === 'post';
+    const visible = (task) => ({
+      ...task,
+      completion: {
+        ...task.completion,
+        canSubmit: role === 'developer' && ['OPEN', 'CHANGES_REQUESTED'].includes(task.completion.stage),
+        canReview: (role === 'lead' && task.completion.stage === 'LEAD_REVIEW')
+          || (role === 'manager' && task.completion.stage === 'MANAGER_REVIEW'),
+      },
+    });
+    if (url.pathname.endsWith('/team-activity')) return axiosOk(req, {
+      date: url.searchParams.get('date') ?? '2026-12-10',
+      items: tasks.map((task) => ({ task: visible(task), notes: [{ note: 'Ran the smoke test' }] })),
+      nextCursor: null,
+    });
+    if (url.pathname.endsWith('/completed')) return axiosOk(req, tasks.map(visible));
+    if (url.pathname.endsWith('/completion-reviews')) return axiosOk(req, { items: tasks.map(visible), nextCursor: null });
+    const match = /\/tasks\/(\d+)(?:\/completion\/(submit|decision))?$/.exec(url.pathname);
+    const task = tasks.find(({ id }) => id === Number(match?.[1]));
+    if (!task) return axiosOk(req, {}, 404);
+    if (!write) return axiosOk(req, { task: visible(task) });
+    const input = JSON.parse(req.data);
+    const review = task.completion;
+    assert.ok(req.headers.get('Idempotency-Key'));
+    if (review.revision !== input.revision) return axiosOk(req, {}, 409);
+    if (match[2] === 'submit') {
+      if (!visible(task).completion.canSubmit) return axiosOk(req, {}, 403);
+      Object.assign(review, { stage: 'LEAD_REVIEW', submitted: event('Fixture Developer'), leadApproval: null });
+    } else {
+      if (!visible(task).completion.canReview) return axiosOk(req, {}, 403);
+      if (input.decision === 'return') {
+        Object.assign(review, { stage: 'CHANGES_REQUESTED', returned: event('Fixture Lead', input.note) });
+      } else if (role === 'lead') {
+        Object.assign(review, { stage: review.managerRequired ? 'MANAGER_REVIEW' : 'COMPLETED', leadApproval: event('Fixture Lead') });
+      } else {
+        Object.assign(review, { stage: 'COMPLETED', managerApproval: event('Fixture Manager') });
+      }
+    }
+    review.revision = String(Number(review.revision) + 1);
+    return axiosOk(req, { completion: visible(task).completion });
+  } });
+  const client = createApiClient(config, instance);
+  const developer = grant('developer'), lead = grant('lead'), manager = grant('manager');
+  const regular = await client.submitCompletion(developer, 9012, '1', 'submit-regular');
+  assert.equal(regular.stage, 'LEAD_REVIEW');
+  assert.equal((await client.completedTasks(developer)).items.length, 0);
+  const closed = await client.decideCompletion(lead, 9012, regular.revision, 'approve', '', 'approve-regular');
+  assert.equal(closed.stage, 'COMPLETED');
+  assert.equal(closed.leadApproval.by, 'Fixture Lead');
+
+  const escalated = await client.submitCompletion(developer, 9013, '1', 'submit-escalated');
+  assert.deepEqual((await client.completionReviews(lead)).items.map(({ id }) => id), [9013]);
+  await assert.rejects(() => client.decideCompletion(manager, 9013, escalated.revision, 'approve', '', 'early-manager'), { code: 'forbidden' });
+  const returned = await client.decideCompletion(lead, 9013, escalated.revision, 'return', 'Attach review evidence.', 'return');
+  assert.equal(returned.returned.note, 'Attach review evidence.');
+  const resubmitted = await client.submitCompletion(developer, 9013, returned.revision, 'resubmit');
+  assert.equal(resubmitted.managerRequired, true);
+  const waiting = await client.decideCompletion(lead, 9013, resubmitted.revision, 'approve', '', 'approve-escalated');
+  assert.equal(waiting.stage, 'MANAGER_REVIEW');
+  assert.deepEqual((await client.completedTasks(developer)).items.map(({ id }) => id), [9012]);
+  assert.deepEqual((await client.completionReviews(manager)).items.map(({ id }) => id), [9013]);
+  const day = await client.teamActivity(manager, '2026-12-10');
+  assert.equal(day.date, '2026-12-10');
+  assert.equal(day.items[1].task.completion.leadApproval.by, 'Fixture Lead');
+  assert.deepEqual(day.items[1].notes, ['Ran the smoke test']);
+  await assert.rejects(() => client.decideCompletion(manager, 9013, resubmitted.revision, 'approve', '', 'stale'), { code: 'task-completion-conflict' });
+  const final = await client.decideCompletion(manager, 9013, waiting.revision, 'approve', '', 'approve-final');
+  assert.equal(final.stage, 'COMPLETED');
+  assert.equal(final.managerApproval.by, 'Fixture Manager');
+  assert.deepEqual((await client.completedTasks(developer)).items.map(({ id }) => id), [9013, 9012]);
 });
 
 test('Dashboard API logs sanitized request and error details', async () => {
@@ -312,7 +442,7 @@ test('Dashboard API logs sanitized request and error details', async () => {
   }
 });
 
-test('Projects API produces unique IDs across duplicate rows, zero srNo, and missing IDs', async () => {
+test('Projects API lists distinct stored project IDs and skips unlinked legacy summaries', async () => {
   const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
   const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
   const instance = createAxios({
@@ -326,9 +456,8 @@ test('Projects API produces unique IDs across duplicate rows, zero srNo, and mis
   });
   const client = createApiClient(config, instance);
   const page = await client.projects(grant, {});
-  const ids = page.items.map((item) => item.id);
-  assert.equal(new Set(ids).size, ids.length);
-  assert.deepEqual(ids.sort((a, b) => a - b), [1, 2, 3, 42]);
+  assert.deepEqual(page.items.map((item) => item.id), [42]);
+  assert.equal(page.items[0].name, 'Alpha');
 });
 
 test('Documents API extracts nested files from understanding detail and refreshes after updates', async () => {
@@ -457,15 +586,15 @@ test('Documents API creates requirement and understanding documents with backend
         path: parsed.pathname,
         body: req.data ? JSON.parse(req.data) : undefined,
       });
-      if (parsed.pathname === '/api/mobile/projects' && method === 'GET') {
-        return axiosOk(req, [{
+      if (parsed.pathname === '/api/mobile/projects/7' && method === 'GET') {
+        return axiosOk(req, {
           id: 7,
           projectName: 'IAM Project',
           customerName: 'Acme',
           productSuit: 'IAM Suite',
           productTool: 'PAM',
           functionName: 'Implementation',
-        }]);
+        });
       }
       if (parsed.pathname === '/api/mobile/tasks/assign-options') {
         return axiosOk(req, [{ id: 11, fullname: 'Jane Smith' }, { id: 12, fullname: 'Dev A' }]);

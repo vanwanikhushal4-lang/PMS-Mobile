@@ -20,6 +20,7 @@ export function salesError(code?: AuthError['code']) {
     case 'order-duplicate': return 'This purchase order number is already in use.';
     case 'invalid-ticket': return 'Check the ticket fields and any selected attachments.';
     case 'ticket-conflict': return 'This ticket changed. Reload it before submitting again.';
+    case 'task-completion-conflict': return 'The completion review changed. Check the updated status before continuing.';
     case 'invalid-service': return 'Check the request fields and any selected attachment.';
     case 'service-conflict': return 'This request changed. Reload it before submitting again.';
     case 'invalid-admin': return 'Check the values and selected references.';
@@ -62,7 +63,7 @@ export function useSalesOperation() {
       if (code === 'expired') { expire(state.grant.sessionToken); return; }
       onError?.(code);
       const ambiguous = mutation && (!code || ['transport', 'bad-response', 'unavailable'].includes(code));
-      const stale = mutation && ['sales-conflict', 'order-conflict', 'ticket-conflict', 'service-conflict', 'admin-conflict',
+      const stale = mutation && ['sales-conflict', 'order-conflict', 'ticket-conflict', 'task-completion-conflict', 'service-conflict', 'admin-conflict',
         'admin-in-use', 'report-stale', 'not-found', 'forbidden'].includes(code ?? '');
       setProblem(ambiguous ? 'retry' : stale ? 'stale' : undefined);
       setMessage(ambiguous ? 'The save couldn’t be confirmed. Retry to send the same change.' : salesError(code));
