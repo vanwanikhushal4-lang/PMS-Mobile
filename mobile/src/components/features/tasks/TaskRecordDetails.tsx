@@ -1,4 +1,5 @@
 import type { AssignedTask } from '../../../domain/tasks/tasks-contract';
+import { taskDueLabel } from '../../../domain/projects/project-schedule';
 import { DetailRecord } from '../../reusable/Primitives';
 
 export function TaskRecordDetails({ task, datesInPanel = false, showStatus = false }: {
@@ -9,6 +10,7 @@ export function TaskRecordDetails({ task, datesInPanel = false, showStatus = fal
   const rows = [
     ['SCM reference', task.reference],
     ['Status', showStatus ? task.status : ''],
+    ['Project', task.project?.name ?? ''],
     ['Customer', task.customer],
     ['Product suite', task.suite],
     ['Product tool', task.tool],
@@ -20,7 +22,7 @@ export function TaskRecordDetails({ task, datesInPanel = false, showStatus = fal
     ['Manager', task.manager ?? ''],
     ['Assignment date', task.assignedAt],
     ['Start date', datesInPanel ? '' : task.start],
-    ['Due date', datesInPanel ? '' : task.due],
+    ['Due date', datesInPanel ? '' : taskDueLabel(task)],
     ['Date approval', datesInPanel ? '' : task.dateApproval],
     ['Priority', task.priority],
     ['Weight (%)', task.weight],

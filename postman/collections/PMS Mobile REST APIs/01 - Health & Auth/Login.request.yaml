@@ -7,9 +7,9 @@ body:
   type: text
   content: |-
     {
-      "companyCode": "vspl",
-      "username": "10473",
-      "password": "Velox@123"
+      "companyCode": "{{pmsCompanyCode}}",
+      "username": "{{pmsUsername}}",
+      "password": "{{pmsPassword}}"
     }
 auth:
   type: noauth

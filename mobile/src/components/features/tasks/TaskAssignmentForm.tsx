@@ -4,15 +4,17 @@ import { AuthError } from '../../../domain/errors';
 import type { Grant } from '../../../domain/auth/auth.contract';
 import { submissionKey } from '../../../domain/common/parsers';
 import { apiClient as authClient } from '../../../services/api/client';
-import { taskDay } from '../../../domain/projects/project-schedule';
+import { clock24, taskDay, taskDeadline, type PickerTime } from '../../../domain/projects/project-schedule';
+import { employeeChoiceScope } from '../../../domain/projects/team-contract';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { useSession } from '../../../state/session';
 import type { DaywiseDraft, StandaloneTask, TaskAssignee, TaskTransfer } from '../../../domain/tasks/tasks-contract';
 import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
-import { CatalogPageActions, useCatalogPages } from '../../reusable/CatalogPages';
+import { CatalogUnavailable, CatalogPageActions, useCatalogPages } from '../../reusable/CatalogPages';
 import { Action, Icon, useTypography } from '../../reusable/Primitives';
 import { WorkspaceTabs } from '../../reusable/Workspace';
 import { createThemedStyles, usePalette } from '../../../theme/theme';
+import { TaskDatePicker, TaskTimePicker } from './TaskSchedulePickers';
 
 const priorities = ['Low', 'Normal', 'High', 'Immediate'] as const;
 const steps = ['Assignee', 'Details', 'Schedule'];
@@ -32,7 +34,7 @@ export type PreparedDaywise = { draft: DaywiseDraft; person: string };
 
 type Target = { kind: 'project'; id: number; stage?: (item: PreparedDaywise) => void }
   | { kind: 'main'; id: number; classification: { function: string; responsibility: string } } | { kind: 'standalone'; scope: StandaloneTask }
-  | { kind: 'reassign'; id: number; stage?: (item: PreparedAssignment) => void };
+  | { kind: 'reassign'; id: number; projectId?: number; stage?: (item: PreparedAssignment) => void };
 
 export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Cancel', progress }: {
   target: Target; onDone?: (taskId: number) => void; cancel: () => void; cancelLabel?: string;
@@ -46,6 +48,8 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   const scope = target.kind === 'standalone' ? target.scope : null;
   const id = target.kind === 'standalone' ? 0 : target.id;
   const { state, expire } = useSession();
+  const projectId = target.kind === 'reassign' ? target.projectId : scope ? undefined : id;
+  const choices = employeeChoiceScope(state.kind === 'active' ? state.session.identity : null, projectId !== undefined);
   const [requestKey] = useState(submissionKey);
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
@@ -54,6 +58,8 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   const [selection, setSelection] = useState<{ person: TaskAssignee; revision: string | null } | null>(null);
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState({ module: '', description: '', start: '', due: '', weight: '', priority: 1 });
+  const [dueTime, setDueTime] = useState<PickerTime | null>(null);
+  const [picker, setPicker] = useState<'start' | 'due' | 'time' | null>(null);
   const [remark, setRemark] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -61,10 +67,13 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   useEffect(() => () => pending.current?.abort(), []);
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
     if (!authClient) return Promise.reject(new AuthError('unavailable'));
-    return main ? authClient.mainTaskAssignees(grant, id, main, term || undefined, signal, after)
-      : scope ? authClient.standaloneAssignees(grant, scope.context, term || undefined, signal, after)
-      : authClient.assignees(grant, id, create, term || undefined, signal, after);
-  }, [after, create, id, main, scope, term]);
+    if (!choices) return Promise.reject(new AuthError('not-found'));
+    if (projectId !== undefined) {
+      return authClient.projectAssignees(grant, projectId, { taskId: create ? undefined : id, query: term || undefined, after }, signal);
+    }
+    return scope ? authClient.standaloneAssignees(grant, scope.context, term || undefined, signal, after, choices === 'team')
+      : authClient.assignees(grant, id, false, term || undefined, signal, after, choices === 'team');
+  }, [after, choices, create, id, projectId, scope, term]);
   const { result, reload } = useProtectedRead(read);
 
   function search(value: string) {
@@ -76,14 +85,20 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   }
 
   async function submit() {
-    if (!authClient || state.kind !== 'active' || !selection || pending.current) return;
+    if (!authClient || state.kind !== 'active' || !choices || !selection || pending.current || picker) return;
     const fields = { module: draft.module.trim(), description: draft.description.trim(), start: draft.start.trim(), due: draft.due.trim(),
       candidate: selection.person.key };
-    const daywise = { ...fields, priority: priorities[draft.priority], weight: draft.weight.trim() };
+    const dueDay = taskDay(fields.due);
+    const dueAt = target.kind === 'project' && dueDay !== null && dueTime ? taskDeadline(dueDay, clock24(dueTime)) : null;
+    const daywise = { ...fields, priority: priorities[draft.priority], weight: draft.weight.trim(), ...(dueAt ? { dueAt } : {}) };
     if (create) {
       const first = taskDay(fields.start), last = taskDay(fields.due);
       if (!fields.module || !fields.description || first === null || last === null || last < first) {
-        setError('Enter a title, description, and dates in schedule order.');
+        setError('Choose a start and due date in schedule order.');
+        return;
+      }
+      if (target.kind === 'project' && !dueAt) {
+        setError(dueTime ? 'This time is unavailable on the selected date. Choose another time.' : 'Choose a due time.');
         return;
       }
       if (!main && (!/^\d{1,3}(?:\.\d{1,2})?$/.test(daywise.weight) || Number(daywise.weight) > 100)) {
@@ -94,7 +109,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
     }
     if (!create && !selection.revision) return;
     if (target.kind === 'reassign' && target.stage && selection.revision) {
-      target.stage({ id, revision: selection.revision, candidate: selection.person.key, person: selection.person.name });
+      target.stage({ id, projectId, revision: selection.revision, candidate: selection.person.key, person: selection.person.name });
       return;
     }
     const { grant } = state;
@@ -109,7 +124,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
         taskId = main ? await authClient.createMainTask(grant, id, { ...fields, ...main, remark: remark.trim(), requestKey }, request.signal)
           : await authClient.createTask(grant, scope ?? id, { ...daywise, requestKey }, request.signal);
       } else if (selection.revision) {
-        await authClient.reassignTask(grant, id, selection.revision, selection.person.key, request.signal);
+        await authClient.reassignTask(grant, id, selection.revision, selection.person.key, request.signal, projectId);
       }
       if (!request.signal.aborted) onDone?.(taskId);
     } catch (failure) {
@@ -142,7 +157,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
           <Text style={styles.name}>{selection.person.name}</Text>
           {selection.person.lead ? <Text style={type.caption}>Team lead · {selection.person.lead}</Text> : null}
         </View>
-        <TextAction label="Change" disabled={busy} onPress={() => { setStep(0); setError(''); }} />
+        <TextAction label="Change" disabled={busy} onPress={() => { setStep(0); setPicker(null); setError(''); }} />
       </View>
       {create ? <View style={styles.fields}>
         {step === 1 ? <>
@@ -157,10 +172,16 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
             if (!busy) setDraft({ ...draft, priority });
           }} /></>}
         </> : <>
-          <Field label="Start date" placeholder="DD.MM.YYYY" value={draft.start} maxLength={10}
-            editable={!busy} testID="assignment-start" onChangeText={(start) => setDraft({ ...draft, start })} />
-          <Field label="Due date" placeholder="DD.MM.YYYY" value={draft.due} maxLength={10}
-            editable={!busy} testID="assignment-due" onChangeText={(due) => setDraft({ ...draft, due })} />
+          <TaskDatePicker label="Start date" value={draft.start} testID="assignment-start" disabled={busy}
+            expanded={picker === 'start'} toggle={() => setPicker(picker === 'start' ? null : 'start')}
+            onSelect={(start) => { setDraft({ ...draft, start }); setPicker(null); setError(''); }} />
+          <TaskDatePicker label="Due date" value={draft.due} near={draft.start} testID="assignment-due" disabled={busy}
+            expanded={picker === 'due'} toggle={() => setPicker(picker === 'due' ? null : 'due')}
+            onSelect={(due) => { setDraft({ ...draft, due }); setPicker(null); setError(''); }} />
+          {target.kind === 'project' ? <TaskTimePicker label={`Due time · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`}
+            testID="assignment-due-time" value={dueTime} disabled={busy} expanded={picker === 'time'}
+            toggle={() => setPicker(picker === 'time' ? null : 'time')} cancel={() => setPicker(null)}
+            onSelect={(time) => { setDueTime(time); setPicker(null); setError(''); }} /> : null}
           {!main ? <Field label="Weight (%)" placeholder="0–100" value={draft.weight} maxLength={6} editable={!busy}
             keyboardType="decimal-pad" testID="assignment-weight" onChangeText={(weight) => setDraft({ ...draft, weight })} /> : null}
         </>}
@@ -169,19 +190,18 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
         Keyboard.dismiss();
         if (!draft.module.trim() || !draft.description.trim()) setError('Enter the task title and description.');
         else { setError(''); setStep(2); }
-      }} /> : <Action label={busy ? 'Saving…' : main ? 'Create main task' : target.kind === 'project' && target.stage ? 'Add task to batch' : create ? 'Create task'
+      }} /> : picker ? null : <Action label={busy ? 'Saving…' : main ? 'Create main task' : target.kind === 'project' ? (target.stage ? 'Add task to batch' : 'Assign task') : create ? 'Create task'
         : target.kind === 'reassign' && target.stage ? 'Add to batch' : 'Confirm reassignment'} icon="check"
         onPress={() => void submit()} busy={busy} testID="assignment-submit" />}
       {create && step === 2 ? <TextAction label="Back to details" disabled={busy} onPress={() => {
-        Keyboard.dismiss(); setError(''); setStep(1);
+        Keyboard.dismiss(); setPicker(null); setError(''); setStep(1);
       }} /> : null}
     </Phase> : <Phase shift={-8}>
       <SearchField label="Search eligible assignees" placeholder="Name" value={query} onChange={setQuery}
         onSubmit={() => search(query)} onClear={query || term ? () => { setQuery(''); search(''); } : undefined} testID="assignment-search" />
       {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading eligible assignees…</Text> : null}
       {result.kind === 'error' ? <>
-        <FormMessage message={assignmentError(result.code ? new AuthError(result.code) : null)} />
-        <TextAction label="Try again" onPress={reload} />
+        <CatalogUnavailable code={result.code} onRetry={reload} />
         {after ? <TextAction label="Back to first choices" onPress={pages.reset} /> : null}
       </> : null}
       {result.kind === 'ready' ? <>
@@ -207,12 +227,14 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   </View>;
 }
 
-export function TaskReassignment({ id, onDone }: { id: number; onDone: () => void }) {
+export function TaskReassignment({ id, projectId, onDone }: { id: number; projectId?: number; onDone: () => void }) {
   const styles = useStyles();
   const [open, setOpen] = useState(false);
+  const { state } = useSession();
+  if (!employeeChoiceScope(state.kind === 'active' ? state.session.identity : null, projectId !== undefined)) return null;
   return open ? <Phase shift={14}>
     <Text accessibilityRole="header" style={styles.name}>Reassign task</Text>
-    <TaskAssignmentForm target={{ kind: 'reassign', id }} cancel={() => setOpen(false)} onDone={() => { setOpen(false); onDone(); }} />
+    <TaskAssignmentForm target={{ kind: 'reassign', id, projectId }} cancel={() => setOpen(false)} onDone={() => { setOpen(false); onDone(); }} />
   </Phase> : <TextAction label="Reassign task" testID="open-reassign" onPress={() => setOpen(true)} />;
 }
 

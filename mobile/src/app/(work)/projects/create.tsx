@@ -8,9 +8,12 @@ import { apiClient as authClient } from '../../../services/api/client';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { useSession } from '../../../state/session';
 import type { TaskContext } from '../../../domain/tasks/tasks-contract';
+import { isManagingDirector } from '../../../domain/projects/md-home';
+import { teamAccess, type StaffOption } from '../../../domain/projects/team-contract';
+import { StaffingPicker } from '../../../components/features/projects/StaffingPicker';
 import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from '../../../components/reusable/Access';
 import { WorkspaceHeading } from '../../../components/reusable/Brand';
-import { CatalogPageActions, useCatalogPages } from '../../../components/reusable/CatalogPages';
+import { CatalogUnavailable, CatalogPageActions, useCatalogPages } from '../../../components/reusable/CatalogPages';
 import { Action, DetailRecord, Icon, Screen, useTypography } from '../../../components/reusable/Primitives';
 import { createThemedStyles, usePalette } from '../../../theme/theme';
 
@@ -40,6 +43,8 @@ function ProjectForm() {
   const styles = useStyles();
   const type = useTypography();
   const { state, expire } = useSession();
+  const staffing = state.kind === 'active' && state.session.identity.capabilities.includes(teamAccess.staffing);
+  const choosesManager = staffing && state.kind === 'active' && isManagingDirector(state.session.identity.role);
   const [requestKey] = useState(submissionKey);
   const [step, setStep] = useState(0);
   const [shift, setShift] = useState(16);
@@ -55,6 +60,8 @@ function ProjectForm() {
   const [functionName, setFunctionName] = useState('');
   const [name, setName] = useState('');
   const [responsibility, setResponsibility] = useState('');
+  const [projectManager, setProjectManager] = useState<StaffOption | null>(null);
+  const [teamLead, setTeamLead] = useState<StaffOption | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -80,14 +87,21 @@ function ProjectForm() {
 
   async function save() {
     if (!authClient || !context || state.kind !== 'active' || pending.current) return;
+    if (staffing && (choosesManager ? !projectManager : !teamLead)) {
+      setError('Choose the required project staff before saving.');
+      return;
+    }
     const { grant } = state;
     const request = new AbortController();
     pending.current = request;
     setBusy(true);
     setError('');
     try {
-      const project = await authClient.createProject(grant, { context, name: name.trim(), function: functionName, responsibility, requestKey },
-        request.signal);
+      const project = await authClient.createProject(grant, {
+        context, name: name.trim(), function: functionName, responsibility, requestKey,
+        projectManagerId: choosesManager ? projectManager?.id : undefined,
+        teamLeadId: staffing ? teamLead?.id : undefined,
+      }, request.signal);
       if (!request.signal.aborted) router.replace({ pathname: '/projects/[id]', params: { id: String(project.id), created: '1' } });
     } catch (failure) {
       if (request.signal.aborted) return;
@@ -111,7 +125,7 @@ function ProjectForm() {
         setError('That project name is already in use for this customer, product, and function.');
       } else if (code === 'invalid-project-draft') {
         go(2);
-        setError('Check the project name and responsibility.');
+        setError(staffing ? 'Check the project details and the selected staff.' : 'Check the project name and responsibility.');
       } else if (code === 'project-request-conflict') {
         setError('This submission may already be saved. Check your projects before creating it again.');
       } else if (code === 'forbidden') {
@@ -134,12 +148,12 @@ function ProjectForm() {
     <Phase key={step} shift={shift}>
       {step < 3 && result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading SCM catalog…</Text> : null}
       {step < 3 && result.kind === 'error' ? <>
-        <FormMessage message={result.code === 'forbidden' ? 'Your account can no longer create projects.' : 'Couldn’t load the SCM catalog.'} />
-        {result.code !== 'forbidden' ? <TextAction label="Try again" onPress={reload} /> : null}
+        <CatalogUnavailable code={result.code} onRetry={reload} />
         {result.code !== 'forbidden' && (afterContext || afterFunction) ? <TextAction label="Back to first choices"
           onPress={() => { productPages.reset(); functionPages.reset(); }} /> : null}
       </> : null}
       {result.kind === 'ready' && step < 2 ? <>
+        {result.data.source === 'projects' ? <Text style={type.caption}>Choices from existing projects</Text> : null}
         <SearchField label={step === 0 ? 'Find a customer or product' : 'Find a function'} value={input}
           placeholder={step === 0 ? 'Customer, suite, or tool' : 'Function name'} onChange={setInput} testID="project-catalog-search"
           onSubmit={() => search(input)} onClear={input || term ? () => { setInput(''); search(''); } : undefined} />
@@ -162,6 +176,7 @@ function ProjectForm() {
         <Field label="Project name" value={name} onChangeText={setName} maxLength={120} autoCapitalize="sentences" testID="project-create-name" />
         <View style={styles.choices}>
           <Text accessibilityRole="header" style={styles.label}>Responsibility</Text>
+          {!result.data.responsibilities.length ? <Text style={type.body}>No responsibilities are available.</Text> : null}
           {result.data.responsibilities.map((item) => <Pressable key={item} accessibilityRole="radio"
             accessibilityState={{ checked: item === responsibility }} onPress={() => setResponsibility(item)}
             style={({ pressed }) => [styles.choice, item === responsibility && styles.active, pressed && styles.pressed]}>
@@ -169,8 +184,16 @@ function ProjectForm() {
             {item === responsibility ? <Icon name="check" tint={color.blue} /> : null}
           </Pressable>)}
         </View>
+        {choosesManager ? <StaffingPicker role="manager" selected={projectManager} onChange={(employee) => {
+          setProjectManager(employee);
+          setTeamLead(null);
+        }} /> : null}
+        {staffing && (!choosesManager || projectManager) ? <StaffingPicker role="lead" selected={teamLead}
+          projectManagerId={projectManager?.id} onChange={setTeamLead} /> : null}
         <Action label="Review project" testID="project-create-review" onPress={() => {
           if (!name.trim() || !responsibility) setError('Enter a project name and choose who’s responsible.');
+          else if (choosesManager && !projectManager) setError('Choose a Project Manager.');
+          else if (staffing && !choosesManager && !teamLead) setError('Choose a Team Lead.');
           else go(3);
         }} />
       </> : null}
@@ -179,6 +202,8 @@ function ProjectForm() {
         <DetailRecord rows={[
           ['Customer', context.customer], ['Product suite', context.suite], ['Product tool', context.tool],
           ['Function', functionName], ['Responsibility', responsibility],
+          ...(choosesManager && projectManager ? [['Project Manager', projectManager.name] as const] : []),
+          ...(staffing ? [['Team Lead', teamLead?.name ?? 'To be assigned by the Project Manager'] as const] : []),
         ]} />
         <Action label={busy ? 'Saving project…' : uncertain ? 'Check project save' : 'Create project'} icon="check" busy={busy}
           testID="project-create-submit" onPress={() => void save()} />

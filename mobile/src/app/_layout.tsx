@@ -1,7 +1,6 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
-import { startNetworkLogging } from 'react-native-network-logger';
 import { GlassProvider } from '../components/reusable/Glass';
 import { NetworkLoggerDebugTools } from '../components/reusable/NetworkLoggerDebug';
 import { MotionProvider, useReducedMotion } from '../theme/motion';
@@ -12,8 +11,6 @@ import { canOpenHelpdesk } from '../domain/helpdesk/helpdesk-contract';
 import { canOpenServices } from '../domain/future/service-contract';
 import { canOpenAdmin } from '../domain/future/admin-contract';
 import { canOpenReports } from '../domain/future/reports-contract';
-
-if (__DEV__) startNetworkLogging();
 
 function Routes() {
   const { mode } = useAppAppearance();
@@ -39,6 +36,7 @@ function Routes() {
       <Stack.Protected guard={state.kind === 'signed-out'}><Stack.Screen name="sign-in" /></Stack.Protected>
       <Stack.Protected guard={state.kind === 'active'}>
         <Stack.Screen name="(work)" />
+        <Stack.Screen name="task-alerts" />
       </Stack.Protected>
       <Stack.Protected guard={state.kind === 'active' && canOpenOrders(state.session.identity.capabilities)}>
         <Stack.Screen name="orders" />

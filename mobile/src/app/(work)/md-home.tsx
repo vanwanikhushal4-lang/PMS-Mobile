@@ -74,7 +74,7 @@ function Dashboard({ capabilities }: { capabilities: readonly string[] }) {
       ...(canOpenSales(capabilities) ? { link: { label: 'Open sales', href: '/sales' } } : {}),
     },
     {
-      title: 'Finance', icon: 'work', notice: notice(data?.finance),
+      title: 'Accounts', icon: 'work', notice: notice(data?.finance),
       facts: [
         { label: 'Orders in collections', value: value(data?.finance, ({ collections }) => numbers.format(collections)) },
         { label: 'Orders in review', value: value(data?.finance, ({ review }) => numbers.format(review)) },

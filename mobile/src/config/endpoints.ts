@@ -14,6 +14,8 @@ export const ENDPOINTS = {
 
   dashboard: 'dashboard',
   notifications: 'notifications',
+  directReports: 'users/me/direct-reports',
+  myTeam: 'users/me/team',
 
   masters: {
     pmsOptions: 'masters/pms-options',
@@ -22,7 +24,11 @@ export const ENDPOINTS = {
 
   projects: {
     root: 'projects',
-    tasks: 'projects/tasks',
+    detail: (id: number) => `projects/${id}`,
+    tasks: (id: number) => `projects/${id}/tasks`,
+    team: (id: number) => `projects/${id}/team`,
+    staffingOptions: 'projects/staffing-options',
+    staffing: (id: number) => `projects/${id}/staffing`,
   },
 
   tasks: {
@@ -34,7 +40,10 @@ export const ENDPOINTS = {
     dateRequests: 'tasks/date-requests',
     detail: (id: number) => `tasks/${id}`,
     progress: (id: number) => `tasks/${id}/progress`,
-    complete: (id: number) => `tasks/${id}/complete`,
+    submitCompletion: (id: number) => `tasks/${id}/completion/submit`,
+    decideCompletion: (id: number) => `tasks/${id}/completion/decision`,
+    completionReviews: 'tasks/completion-reviews',
+    teamActivity: 'tasks/team-activity',
     reassign: (id: number) => `tasks/${id}/reassign`,
     dateRequest: (id: number) => `tasks/${id}/date-request`,
     dateApprove: (id: number) => `tasks/${id}/date-approve`,

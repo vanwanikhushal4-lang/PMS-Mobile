@@ -1,6 +1,7 @@
 import { decodeContactAccess, type ContactAccess } from '../future/account-contract.ts';
 import { isCatalogCursor } from '../common/parsers.ts';
 import { decodeTaskContext, type TaskContext } from '../tasks/tasks-contract.ts';
+import type { ProjectStaffing } from './team-contract.ts';
 
 export type Project = {
   id: number;
@@ -12,9 +13,17 @@ export type Project = {
   tool: string;
   reference: string;
   favorite: boolean;
+  progress?: ProjectProgress;
+  staffing?: ProjectStaffing;
+};
+export type ProjectProgress = {
+  total: number; open: number; completed: number; overdue: number; blocked: number;
 };
 export type ProjectPage = { items: Project[]; next: number | null };
-export type ProjectDraft = { name: string; function: string; responsibility: string; context: TaskContext; requestKey: string };
+export type ProjectDraft = {
+  name: string; function: string; responsibility: string; context: TaskContext; requestKey: string;
+  projectManagerId?: number; teamLeadId?: number;
+};
 export type Profile = { email: string; phone: string; location: string; site: string; department: string; subdepartment: string; branch?: string; contactAccess?: ContactAccess };
 export type ProjectRecord = { id: number; reference: string; date: string; status: string; format: string };
 export type ProjectRecordGroup = { items: ProjectRecord[]; hasMore: boolean; next?: number | null };

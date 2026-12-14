@@ -10,6 +10,7 @@ import type {
   KickoffRegisterRow, Project, ProjectRecord, ProjectRecordDetail, ProjectRecordScope, ProjectRecordTarget,
 } from '../../domain/projects/projects-contract.ts';
 import type { HttpClient } from './axios-client.ts';
+import { readOptionPayload } from './option-reader.ts';
 
 const slotMap: Record<DocumentReviewScope, Partial<Record<AttachmentKind, string>>> = {
   requirement: {
@@ -59,6 +60,9 @@ function toDashDay(value: string): string {
 
 export function createDocumentsService(http: HttpClient, deps: DocumentProjectDeps = {}) {
   const kickoffRosterCache = new Map<number, string>();
+  const kickoffRosterIds = new Map<string, number>();
+  let rosterSession: string | undefined;
+  let nextRosterId = 1_000_000_000;
 
   function mapRecordSummary(row: Record<string, unknown>, scope: ProjectRecordScope, idx = 0): ProjectRecord {
     const id = posInt(row.id ?? row.reqDocId ?? row.udDocId ?? row.srNo ?? row.meetingId) ?? (idx + 1);
@@ -145,24 +149,41 @@ export function createDocumentsService(http: HttpClient, deps: DocumentProjectDe
     };
   }
 
-  async function readAssignOptionsForKickoff(grant: Grant, query?: string, signal?: AbortSignal) {
-    const { status, data } = await http.request(ENDPOINTS.tasks.assignOptions, {
-      method: 'GET',
-      query: { q: query || undefined },
-      signal,
-      token: grant.sessionToken,
+  async function readDocumentEmployeeOptions(grant: Grant, query?: string, signal?: AbortSignal,
+    scope?: { projectId: number; purpose: DocumentReviewScope | 'kickoff'; recordId?: number }) {
+    const data = await readOptionPayload(http, ENDPOINTS.tasks.assignOptions, {
+      query: { q: query || undefined, ...(scope ? { scope: 'team', ...scope } : {}) }, signal, token: grant.sessionToken,
     });
-    if (status >= 400) return [];
-    const rows = Array.isArray(data) ? data : asList(data, ['assignees', 'users', 'items', 'options', 'data']);
-    const choices: { id: number; name: string }[] = [];
-    rows.forEach((entry, index) => {
-      const name = typeof entry === 'string' ? entry.trim() : firstStr(asRecord(entry) ?? {}, ['name', 'fullname', 'fullName', 'label', 'username']);
-      if (!name) return;
-      const id = (asRecord(entry) ? posInt(asRecord(entry)!.id) : null) ?? (index + 1);
+    const body = asRecord(data);
+    if (scope && (body?.scope !== 'team' || posInt(body.projectId) !== scope.projectId || body.purpose !== scope.purpose
+      || (scope.recordId === undefined ? body.recordId != null : posInt(body.recordId) !== scope.recordId))) throw new AuthError('bad-response');
+    const rows = body?.assignees ?? body?.users ?? body?.items ?? body?.options ?? body?.data ?? data;
+    if (!Array.isArray(rows)) throw new AuthError('bad-response');
+    if (signal?.aborted) return [];
+    if (rosterSession !== grant.sessionToken) {
+      rosterSession = grant.sessionToken;
+      kickoffRosterCache.clear();
+      kickoffRosterIds.clear();
+      nextRosterId = 1_000_000_000;
+    }
+    const choices = new Map<number, { id: number; name: string }>();
+    for (const entry of rows) {
+      const row = asRecord(entry);
+      const name = typeof entry === 'string' ? entry.trim() : firstStr(row ?? {}, ['name', 'fullname', 'fullName', 'label', 'username']);
+      if (!name) continue;
+      const numericId = posInt(row?.id);
+      if (scope && (numericId === null || choices.has(numericId))) throw new AuthError('bad-response');
+      const key = firstStr(row ?? {}, ['id', 'employeeId', 'username', 'key'], name);
+      let id = kickoffRosterIds.get(key);
+      if (id === undefined) {
+        while (kickoffRosterCache.has(nextRosterId)) nextRosterId++;
+        id = numericId !== null && !kickoffRosterCache.has(numericId) ? numericId : nextRosterId++;
+        kickoffRosterIds.set(key, id);
+      }
       kickoffRosterCache.set(id, name);
-      choices.push({ id, name });
-    });
-    return choices;
+      choices.set(id, { id, name });
+    }
+    return [...choices.values()];
   }
 
   return {
@@ -280,10 +301,11 @@ export function createDocumentsService(http: HttpClient, deps: DocumentProjectDe
       grant: Grant,
       projectId: number,
       scope: DocumentReviewScope,
-      options: { recordId?: number; query?: string; before?: number },
+      options: { recordId?: number; query?: string; before?: number; teamChoices?: boolean },
       signal?: AbortSignal,
     ): Promise<DocumentOptions> {
-      const people = await readAssignOptionsForKickoff(grant, options.query, signal);
+      const people = await readDocumentEmployeeOptions(grant, options.query, signal,
+        options.teamChoices ? { projectId, purpose: scope, recordId: options.recordId } : undefined);
       const mappedPeople = people.map(({ id, name }) => ({ id, label: name }));
       if (scope === 'requirement') {
         const project = deps.ensureProject
@@ -306,8 +328,8 @@ export function createDocumentsService(http: HttpClient, deps: DocumentProjectDe
           developers: mappedPeople,
         };
       }
-      const { status, data } = await http.request(ENDPOINTS.documents.requirements, { method: 'GET', signal, token: grant.sessionToken });
-      const rows = status < 400 ? asList(data, ['documents', 'requirements', 'items', 'data']) : [];
+      const data = await readOptionPayload(http, ENDPOINTS.documents.requirements, { signal, token: grant.sessionToken });
+      const rows = asList(data, ['documents', 'requirements', 'items', 'data']);
       const q = (options.query ?? '').trim().toLowerCase();
       const mappedLinks = rows.map((row, idx) => {
         const id = posInt(row.id ?? row.reqDocId ?? row.srNo) ?? (idx + 1);
@@ -401,11 +423,12 @@ export function createDocumentsService(http: HttpClient, deps: DocumentProjectDe
       return { items: page, next: items.length > 30 ? page.at(-1)!.id : null };
     },
 
-    async kickoffOptions(grant: Grant, target: { id: number; recordId: number }, query?: string, signal?: AbortSignal): Promise<KickoffOptions> {
+    async kickoffOptions(grant: Grant, target: { id: number; recordId: number; teamChoices?: boolean }, query?: string, signal?: AbortSignal): Promise<KickoffOptions> {
       const [udRes, roster] = await Promise.all([
         http.request(ENDPOINTS.documents.understandingDetail(target.recordId), { method: 'GET', signal, token: grant.sessionToken })
           .catch(() => ({ status: 404, headers: {}, data: {} })),
-        readAssignOptionsForKickoff(grant, query, signal),
+        readDocumentEmployeeOptions(grant, query, signal,
+          target.teamChoices ? { projectId: target.id, purpose: 'kickoff', recordId: target.recordId } : undefined),
       ]);
       const ud = asRecord(asRecord(udRes.data)?.document ?? asRecord(udRes.data)?.item ?? udRes.data) ?? {};
       return {

@@ -7,7 +7,7 @@ import { useSession } from './session';
 type Read<T> = (grant: Grant, signal: AbortSignal) => Promise<T>;
 type ReadState<T> = { kind: 'loading' } | { kind: 'ready'; data: T } | { kind: 'error'; code?: AuthError['code'] };
 
-export function useProtectedRead<T>(read: Read<T>) {
+export function useProtectedRead<T>(read: Read<T>, version = 0) {
   const { state, expire } = useSession();
   const active = state.kind === 'active';
   const sessionToken = active ? state.grant.sessionToken : null;
@@ -18,6 +18,7 @@ export function useProtectedRead<T>(read: Read<T>) {
     read: Read<T>;
     token: string;
     revision: number;
+    version: number;
     result: ReadState<T>;
     lastReady: T | null;
   } | null>(null);
@@ -31,6 +32,7 @@ export function useProtectedRead<T>(read: Read<T>) {
           read,
           token: sessionToken,
           revision,
+          version,
           result,
           lastReady: result.kind === 'ready'
             ? result.data
@@ -49,10 +51,11 @@ export function useProtectedRead<T>(read: Read<T>) {
         else finish({ kind: 'error', code });
       });
     return () => request.abort();
-  }, [expire, expiresAt, focused, read, revision, sessionToken]);
+  }, [expire, expiresAt, focused, read, revision, sessionToken, version]);
 
   const sameRead = settled?.read === read && settled.token === sessionToken;
-  const result: ReadState<T> = sameRead && settled.revision === revision ? settled.result : { kind: 'loading' };
+  const result: ReadState<T> = sameRead && settled.revision === revision && settled.version === version
+    ? settled.result : { kind: 'loading' };
   return {
     result,
     lastReady: sameRead ? settled.lastReady : null,

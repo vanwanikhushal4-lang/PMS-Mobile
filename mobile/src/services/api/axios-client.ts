@@ -2,13 +2,14 @@ import { create as createAxios, isAxiosError, type AxiosError, type AxiosInstanc
 import { AuthError } from '../../domain/errors.ts';
 
 export type ApiRequestOptions = {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PATCH';
   body?: object;
   query?: Record<string, string | number | undefined>;
   signal?: AbortSignal;
   token?: string;
   timeoutMs?: number;
   debugFeature?: string;
+  idempotencyKey?: string;
 };
 
 export type ApiUploadOptions = {
@@ -249,6 +250,7 @@ export function createHttpClient(baseUrl: URL, instance: AxiosInstance = createA
         'Cache-Control': 'no-store',
         ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(options.token === undefined ? {} : { Authorization: `Bearer ${options.token}` }),
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
       };
       const result = await execute<T>(
         url,

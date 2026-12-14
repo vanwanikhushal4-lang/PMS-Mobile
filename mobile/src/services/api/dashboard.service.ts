@@ -8,6 +8,7 @@ import type { DeskNotice, HelpdeskRole } from '../../domain/helpdesk/helpdesk-co
 import type { IncidentActivity, IncidentStatus, Workspace } from '../../domain/helpdesk/workspace-contract.ts';
 import type { HomeReadout, readMdHome } from '../../domain/projects/md-home.ts';
 import type { HttpClient } from './axios-client.ts';
+import { overdueStage, taskAlertDate } from '../../domain/tasks/task-alerts.ts';
 
 function isoLocalDate(value: string): string | null {
   if (!value) return null;
@@ -27,6 +28,50 @@ function countFrom(source: Record<string, unknown>, keys: readonly string[]): nu
 
 export function createDashboardService(http: HttpClient) {
   return {
+    async directReports(grant: Grant, after?: string, signal?: AbortSignal) {
+      const { status, data } = await http.request(ENDPOINTS.directReports, {
+        method: 'GET', query: { after, cursor: after }, signal, token: grant.sessionToken,
+      });
+      if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
+      const body = asRecord(data);
+      const count = body && countFrom(body, ['directReportCount']);
+      const rows = body?.employees ?? body?.items;
+      if (!Number.isSafeInteger(count) || !Array.isArray(rows)) throw new AuthError('bad-response');
+      const seen = new Set<string>();
+      const items = asList(rows).flatMap((person) => {
+        const id = firstStr(person, ['id', 'employeeId']);
+        const name = firstStr(person, ['name']);
+        if (!id || !name || seen.has(id)) return [];
+        seen.add(id);
+        return [{ id, name, designation: firstStr(person, ['designation']), department: firstStr(person, ['department']) }];
+      });
+      if (items.length !== rows.length || Number(count) < items.length) throw new AuthError('bad-response');
+      const next = str(body?.nextCursor);
+      return { count: Number(count), items, next: next && next !== after ? next : null };
+    },
+
+    async taskAlerts(grant: Grant, signal?: AbortSignal) {
+      const { status, data } = await http.request(ENDPOINTS.notifications, {
+        method: 'GET', query: { limit: 50 }, signal, token: grant.sessionToken,
+      });
+      if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
+      const seen = new Set<string>();
+      return asList(data, ['notifications', 'items', 'data']).flatMap((row) => {
+        const type = firstStr(row, ['type']).toUpperCase();
+        if (type !== 'TASK_OVERDUE' && type !== 'TASK_OVERDUE_ESCALATION') return [];
+        const id = firstStr(row, ['eventId', 'id']);
+        const taskId = posInt(row.taskId) ?? posInt(asRecord(row.target)?.taskId) ?? posInt(asRecord(row.target)?.id);
+        if (!id || taskId === null || seen.has(id)) return [];
+        seen.add(id);
+        return [{
+          id, taskId, at: taskAlertDate(row),
+          title: firstStr(row, ['title'], 'Task overdue'),
+          message: firstStr(row, ['message']),
+          stage: overdueStage(row.stage),
+        }];
+      });
+    },
+
     async dashboard(grant: Grant, signal?: AbortSignal) {
       const { status, data } = await http.request(ENDPOINTS.dashboard, { method: 'GET', signal, token: grant.sessionToken });
       if (status >= 400) throw new AuthError('unavailable');

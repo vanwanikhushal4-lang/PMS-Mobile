@@ -1,4 +1,5 @@
 import { isCatalogCursor } from '../common/parsers.ts';
+import type { TaskCompletion } from './completion-contract';
 
 export type AssignedTask = {
   id: number; module: string; status: string; customer: string; suite: string; tool: string;
@@ -6,11 +7,15 @@ export type AssignedTask = {
   workLog: boolean; dateAccess: boolean; dateApproval: string; reassignable: boolean;
   reference: string; priority: string; weight: string; function: string; responsibility: string;
   dateReview: DateReview | null; assignedAt: string; manager?: string; remark?: string;
+  project?: { id: number; name: string };
+  dueAt?: string;
+  completion?: TaskCompletion;
 };
 export type AssignedTaskPage = { items: AssignedTask[]; next: number | null };
 export type WorkLog = {
   taskId: number; items: WorkLogEntry[];
   hasMore: boolean; date: string; completed: boolean; loggedToday: boolean; next?: number | null;
+  reviewPending?: boolean;
 };
 export type WorkLogEntry = { id: number; date: string; note: string; status: string; author: string;
   actions?: { revision: string; edit: boolean; remove: boolean } };
@@ -22,9 +27,10 @@ export type TaskAssignee = { key: string; name: string; role: string; lead: stri
 export type TaskContext = { customer: string; suite: string; tool: string };
 export type TaskAssignees = { id: number | null; revision: string | null; items: TaskAssignee[]; hasMore: boolean; context: TaskContext | null; next?: string };
 export type StandaloneTask = { context: TaskContext; function: string; responsibility: string };
-export type TaskTransfer = { id: number; revision: string; candidate: string };
+export type TaskTransfer = { id: number; revision: string; candidate: string; projectId?: number };
 export type TaskDraft = {
   module: string; description: string; start: string; due: string; priority: string; weight: string; candidate: string; requestKey: string;
+  dueAt?: string;
 };
 export type DaywiseDraft = Omit<TaskDraft, 'requestKey'>;
 export type MainTaskDraft = Omit<DaywiseDraft, 'priority' | 'weight'> & { remark: string; requestKey: string };
@@ -35,6 +41,14 @@ export type TaskDates = {
     requestedBy?: string; requestedAt?: string }[];
   historyNext?: number | null;
 };
+
+export function canReadDirectReports(role: string, capabilities: readonly string[]) {
+  const normalized = role.trim().toLowerCase().replace(/[_-]+/g, ' ');
+  return capabilities.includes('users.direct-reports.read') || [
+    'md', 'admin', 'project manager', 'project head', 'head projects', 'reporting manager',
+    'manager', 'team lead', 'team leader',
+  ].includes(normalized);
+}
 
 function object(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;

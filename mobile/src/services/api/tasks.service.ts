@@ -1,13 +1,15 @@
 import { ENDPOINTS } from '../../config/endpoints.ts';
 import type { Grant } from '../../domain/auth/auth.contract.ts';
-import { asList, asRecord, firstStr, posInt, todayLegacy, toIsoDay, toLegacyDate } from '../../domain/common/parsers.ts';
+import { asList, asRecord, firstStr, isCatalogCursor, posInt, str, todayLegacy, toIsoDay, toLegacyDate } from '../../domain/common/parsers.ts';
 import { AuthError } from '../../domain/errors.ts';
 import type { Project } from '../../domain/projects/projects-contract.ts';
+import { completionLabel, readTaskCompletion, type CompletionDecision } from '../../domain/tasks/completion-contract.ts';
 import type {
   AssignedTask, AssignedTaskPage, DateApproval, DateProposal, DateQueue,
   StandaloneTask, TaskAssignee, TaskAssignees, TaskContext, TaskDates, TaskDraft, TaskTransfer, WorkLog, WorkLogEntry,
 } from '../../domain/tasks/tasks-contract.ts';
 import type { HttpClient } from './axios-client.ts';
+import { readOptionPayload } from './option-reader.ts';
 
 type ProjectDeps = {
   ensureProject: (grant: Grant, id: number, signal?: AbortSignal) => Promise<Project>;
@@ -18,15 +20,34 @@ type ProjectDeps = {
   }>;
 };
 
+type AssigneeScope = { kind: 'project'; projectId: number; taskId?: number }
+  | { kind: 'team'; taskId: number }
+  | { kind: 'team'; context: TaskContext };
+
+type AssigneeFilters = { query?: string; after?: string };
+
+function taskId(row: Record<string, unknown>) {
+  return posInt(row.id) ?? posInt(row.srNo) ?? posInt(row.taskId);
+}
+
+function taskProjectId(row: Record<string, unknown>) {
+  return posInt(asRecord(row.project)?.id) ?? posInt(row.projectId);
+}
+
 export function createTasksService(http: HttpClient, deps: ProjectDeps) {
   const assigneeCache = new Map<string, TaskAssignee>();
 
-  function mapTask(row: Record<string, unknown>, idx = 0): AssignedTask {
-    const id = posInt(row.id ?? row.taskId ?? row.srNo) ?? (idx + 1);
-    const status = firstStr(row, ['status', 'taskStatus'], 'Pending');
-    const pendingReview = row.dateReview ? asRecord(row.dateReview) : null;
-    const dateApproval = firstStr(row, ['dateApproval', 'dateStatus', 'updateDateStatus']);
-    const isPendingDate = /pending/i.test(dateApproval) || Boolean(pendingReview);
+  function mapTask(row: Record<string, unknown>, id: number): AssignedTask {
+    const completion = readTaskCompletion(row.completion);
+    const status = completion && completion.stage !== 'OPEN' ? completionLabel(completion)
+      : firstStr(row, ['status', 'taskStatus'], 'Pending');
+    const pendingReview = asRecord(row.dateReview);
+    const dateApproval = firstStr(row, ['dateRequestStatus', 'dateApproval', 'dateStatus', 'updateDateStatus']);
+    const isPendingDate = dateApproval ? /pending/i.test(dateApproval) : Boolean(pendingReview);
+    const projectId = taskProjectId(row);
+    const projectName = firstStr(asRecord(row.project) ?? {}, ['name'], firstStr(row, ['projectName']));
+    const dueAt = firstStr(row, ['dueAt']);
+    const due = firstStr(row, ['due', 'endDate', 'dueDate'], dueAt.slice(0, 10));
     const revStart = firstStr(pendingReview ?? row, ['requestedStart', 'revisedStart', 'newStartDate', 'proposedStartDate']);
     const revDue = firstStr(pendingReview ?? row, ['requestedDue', 'revisedDue', 'newEndDate', 'proposedEndDate']);
     const revReason = firstStr(pendingReview ?? row, ['reason', 'dateReason', 'updateDateReason']);
@@ -45,12 +66,15 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       developer: firstStr(row, ['developer', 'assignedTo', 'assignee']),
       assigner: firstStr(row, ['assigner', 'assignedBy', 'createdBy']),
       start: firstStr(row, ['start', 'startDate']),
-      due: firstStr(row, ['due', 'endDate', 'dueDate']),
+      due,
+      ...(dueAt ? { dueAt } : {}),
+      ...(completion ? { completion } : {}),
+      ...(projectId !== null ? { project: { id: projectId, name: projectName } } : {}),
       workLog: typeof row.workLog === 'boolean' ? row.workLog : true,
       dateAccess: typeof row.dateAccess === 'boolean' ? row.dateAccess : !/completed|closed/i.test(status),
       dateApproval,
       reassignable: typeof row.reassignable === 'boolean' ? row.reassignable : !/completed|closed/i.test(status),
-      reference: firstStr(row, ['reference', 'taskCode'], `T-${id}`),
+      reference: firstStr(row, ['reference', 'taskCode', 'taskId'], `T-${id}`),
       priority: firstStr(row, ['priority']),
       weight: firstStr(row, ['weight', 'weightage']),
       function: firstStr(row, ['function', 'functionName']),
@@ -58,7 +82,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       dateReview: isPendingDate ? {
         revision: 'mobile-api-date-review',
         start: revStart || firstStr(row, ['start', 'startDate']),
-        due: revDue || firstStr(row, ['due', 'endDate', 'dueDate']),
+        due: revDue || due,
         reason: revReason,
         canApprove,
       } : null,
@@ -68,30 +92,52 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
     };
   }
 
+  function mapTasks(rows: Record<string, unknown>[]) {
+    return rows.flatMap((row) => {
+      const id = taskId(row);
+      return id === null ? [] : [mapTask(row, id)];
+    });
+  }
+
   function pageTasks(rows: Record<string, unknown>[], query?: string, before?: number): AssignedTaskPage {
     const q = (query ?? '').trim().toLowerCase();
-    let items = rows.map(mapTask).filter((item) => !q || [item.reference, item.module, item.description, item.developer, item.status].join(' ').toLowerCase().includes(q));
+    let items = mapTasks(rows).filter((item) => !q || [item.reference, item.module, item.description, item.developer, item.status].join(' ').toLowerCase().includes(q));
     items.sort((a, b) => b.id - a.id);
     if (before !== undefined) items = items.filter((item) => item.id < before);
     const page = items.slice(0, 30);
     return { items: page, next: items.length > 30 ? page.at(-1)!.id : null };
   }
 
-  async function readAssignOptions(grant: Grant, query?: string, signal?: AbortSignal, after?: string, revision: string | null = null) {
-    const { status, data } = await http.request(ENDPOINTS.tasks.assignOptions, {
-      method: 'GET',
-      query: { q: query || undefined },
+  async function writeCompletion(grant: Grant, path: string, body: object, requestKey: string, signal?: AbortSignal) {
+    const { status, data } = await http.request(path, {
+      method: 'POST', body, idempotencyKey: requestKey, signal, token: grant.sessionToken,
+    });
+    if (status === 404) throw new AuthError('not-found');
+    if (status === 409) throw new AuthError('task-completion-conflict');
+    if (status >= 400) throw new AuthError('unavailable');
+    const result = asRecord(data);
+    const completion = readTaskCompletion(result?.completion ?? asRecord(result?.task)?.completion);
+    if (!completion) throw new AuthError('bad-response');
+    return completion;
+  }
+
+  async function readAssignOptions(grant: Grant, query?: string, signal?: AbortSignal, after?: string, revision: string | null = null, projectId?: number) {
+    const data = await readOptionPayload(http, ENDPOINTS.tasks.assignOptions, {
+      query: { q: query || undefined, projectId, after: projectId === undefined ? undefined : after },
       signal,
       token: grant.sessionToken,
     });
-    if (status >= 400) throw new AuthError('unavailable');
     const body = asRecord(data) ?? {};
-    const rows = Array.isArray(data) ? data : asList(body, ['assignees', 'users', 'items', 'options', 'data']);
+    const list = body.assignees ?? body.users ?? body.items ?? body.options ?? body.data ?? data;
+    if (!Array.isArray(list)) throw new AuthError('bad-response');
+    const rows = list;
     const mapped: TaskAssignee[] = [];
+    const seen = new Set<string>();
     for (const entry of rows) {
       if (typeof entry === 'string') {
         const name = entry.trim();
-        if (!name) continue;
+        if (!name || projectId !== undefined || seen.has(name)) continue;
+        seen.add(name);
         const person = { key: name, name, role: '', lead: '', manager: '' };
         assigneeCache.set(person.key, person);
         mapped.push(person);
@@ -101,7 +147,11 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       if (!row) continue;
       const name = firstStr(row, ['name', 'fullname', 'fullName', 'assignedTo', 'label', 'username']);
       if (!name) continue;
-      const key = firstStr(row, ['key', 'username', 'id'], name);
+      const key = projectId === undefined
+        ? firstStr(row, ['key', 'employeeId', 'username', 'id'], name)
+        : firstStr(row, ['employeeId', 'assigneeId', 'id', 'key']);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
       const person: TaskAssignee = {
         key,
         name,
@@ -111,6 +161,11 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       };
       assigneeCache.set(key, person);
       mapped.push(person);
+    }
+    if (projectId !== undefined && ('nextCursor' in body || 'next' in body)) {
+      const next = str(body.nextCursor ?? body.next);
+      const hasMore = Boolean(next) && next !== after;
+      return { items: mapped, hasMore, revision, ...(hasMore ? { next } : {}) };
     }
     const start = after && /^\d+$/.test(after) ? Number(after) : 0;
     const items = mapped.slice(start, start + 30);
@@ -123,17 +178,122 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
     };
   }
 
+  function validTaskRevision(revision: string) {
+    return /^[1-9]\d{0,18}$/.test(revision);
+  }
+
+  async function readScopedAssignees(grant: Grant, scope: AssigneeScope, { query, after }: AssigneeFilters, signal?: AbortSignal): Promise<TaskAssignees> {
+    const projectId = scope.kind === 'project' ? scope.projectId : undefined;
+    const taskId = 'taskId' in scope ? scope.taskId : undefined;
+    const context = 'context' in scope ? scope.context : null;
+    const data = await readOptionPayload(http, ENDPOINTS.tasks.assignOptions, {
+      query: { scope: scope.kind, projectId, taskId, q: query, after,
+        customer: context?.customer, productSuit: context?.suite, productTool: context?.tool }, signal, token: grant.sessionToken,
+    });
+    const body = asRecord(data);
+    if (body?.scope !== scope.kind || !Array.isArray(body.items) || body.items.length > 30
+      || (projectId === undefined ? body.projectId != null : posInt(body.projectId) !== projectId)
+      || (taskId === undefined ? body.taskId != null : posInt(body.taskId) !== taskId)) throw new AuthError('bad-response');
+    const next = body.nextCursor;
+    const hasMore = next !== null;
+    if (next === undefined || !isCatalogCursor(next, hasMore, after) || (hasMore && body.items.length === 0)) throw new AuthError('bad-response');
+    const revision = taskId === undefined ? null : str(body.revision);
+    if (revision !== null && !validTaskRevision(revision)) throw new AuthError('bad-response');
+    const seen = new Set<number>();
+    const items = body.items.map((entry): TaskAssignee => {
+      const row = asRecord(entry);
+      const id = posInt(row?.id);
+      const name = typeof row?.name === 'string' ? row.name.trim() : '';
+      if (!id || !name || seen.has(id)) throw new AuthError('bad-response');
+      seen.add(id);
+      return { key: String(id), name, role: str(row?.role), lead: str(row?.teamLead), manager: str(row?.manager) };
+    });
+    return { id: taskId ?? projectId ?? null, context, revision, items, hasMore, ...(next === null ? {} : { next }) };
+  }
+
+  function reassignBody({ candidate, revision, projectId }: TaskTransfer) {
+    if (projectId === undefined && revision === 'mobile-api-reassign') return { assignedTo: assigneeCache.get(candidate)?.name ?? candidate };
+    if (!posInt(candidate) || !validTaskRevision(revision)) throw new AuthError('bad-response');
+    return { assigneeId: candidate, revision };
+  }
+
   return {
-    async projectTasks(grant: Grant, id: number, { query, before }: { query?: string; before?: number }, signal?: AbortSignal) {
-      const project = await deps.ensureProject(grant, id, signal);
-      const { status, data } = await http.request(ENDPOINTS.projects.tasks, {
+    async projectTasks(grant: Grant, id: number, { query, after, assigneeId }: {
+      query?: string; after?: string; assigneeId?: number;
+    }, signal?: AbortSignal) {
+      const { status, data } = await http.request(ENDPOINTS.projects.tasks(id), {
         method: 'GET',
-        query: { customer: project.customer, productSuit: project.suite, productTool: project.tool },
+        query: { q: query, after, cursor: after, assigneeId },
         signal,
         token: grant.sessionToken,
       });
       if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
-      return pageTasks(asList(data, ['tasks', 'items', 'data']), query, before);
+      const body = asRecord(data);
+      const rows = asList(data, ['tasks', 'items', 'data']);
+      if ((!Array.isArray(data) && !Array.isArray(body?.items) && !Array.isArray(body?.tasks) && !Array.isArray(body?.data))
+        || rows.some((row) => taskProjectId(row) !== id || (assigneeId !== undefined && posInt(row.assigneeId) !== assigneeId))
+        || (assigneeId !== undefined && posInt(body?.assigneeId) !== assigneeId)) throw new AuthError('bad-response');
+      const cursor = str(body?.nextCursor ?? body?.next);
+      return { items: mapTasks(rows), next: cursor && cursor !== after ? cursor : null };
+    },
+
+    async task(grant: Grant, id: number, signal?: AbortSignal): Promise<AssignedTask> {
+      const { status, data } = await http.request(ENDPOINTS.tasks.detail(id), { method: 'GET', signal, token: grant.sessionToken });
+      if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
+      const body = asRecord(data);
+      const row = asRecord(body?.task ?? body?.item) ?? body;
+      if (!row || taskId(row) !== id) throw new AuthError('bad-response');
+      return mapTask(row, id);
+    },
+
+    async completionReviews(grant: Grant, after?: string, signal?: AbortSignal) {
+      const { status, data } = await http.request(ENDPOINTS.tasks.completionReviews, {
+        method: 'GET', query: { after }, signal, token: grant.sessionToken,
+      });
+      if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
+      const body = asRecord(data);
+      if (!Array.isArray(body?.items)) throw new AuthError('bad-response');
+      const next = str(body.nextCursor);
+      return {
+        items: mapTasks(asList(body.items)).filter(({ completion }) => completion?.canReview),
+        next: next && next !== after ? next : null,
+      };
+    },
+
+    async teamActivity(grant: Grant, date?: string, after?: string, signal?: AbortSignal) {
+      const { status, data } = await http.request(ENDPOINTS.tasks.teamActivity, {
+        method: 'GET', query: { date, after }, signal, token: grant.sessionToken,
+      });
+      if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
+      const body = asRecord(data);
+      const day = firstStr(body ?? {}, ['date']);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || (date && day !== date) || !Array.isArray(body?.items)) throw new AuthError('bad-response');
+      const next = str(body.nextCursor);
+      return {
+        date: day,
+        items: asList(body.items).flatMap((row) => {
+          const task = asRecord(row.task);
+          const id = task && taskId(task);
+          if (!task || id === null) return [];
+          const notes = asList(row.notes).map((entry) => firstStr(entry, ['note'])).filter(Boolean);
+          return [{ task: mapTask(task, id), notes }];
+        }),
+        next: next && next !== after ? next : null,
+      };
+    },
+
+    async submitCompletion(grant: Grant, id: number, revision: string, requestKey: string, signal?: AbortSignal) {
+      const completion = await writeCompletion(grant, ENDPOINTS.tasks.submitCompletion(id), { revision }, requestKey, signal);
+      if (completion.stage !== 'LEAD_REVIEW') throw new AuthError('bad-response');
+      return completion;
+    },
+
+    async decideCompletion(grant: Grant, id: number, revision: string, decision: CompletionDecision, note: string, requestKey: string, signal?: AbortSignal) {
+      const completion = await writeCompletion(grant, ENDPOINTS.tasks.decideCompletion(id),
+        { revision, decision, ...(note ? { note } : {}) }, requestKey, signal);
+      if (decision === 'return' ? completion.stage !== 'CHANGES_REQUESTED'
+        : completion.stage !== 'MANAGER_REVIEW' && completion.stage !== 'COMPLETED') throw new AuthError('bad-response');
+      return completion;
     },
 
     async assignedTasks(grant: Grant, before?: number, signal?: AbortSignal) {
@@ -151,21 +311,23 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
     async completedTasks(grant: Grant, before?: number, signal?: AbortSignal) {
       const { status, data } = await http.request(ENDPOINTS.tasks.completed, { method: 'GET', signal, token: grant.sessionToken });
       if (status >= 400) throw new AuthError('unavailable');
-      return pageTasks(asList(data, ['tasks', 'items', 'data']), undefined, before);
+      const rows = asList(data, ['tasks', 'items', 'data']).filter((row) =>
+        row.completion == null || readTaskCompletion(row.completion)?.stage === 'COMPLETED');
+      return pageTasks(rows, undefined, before);
     },
 
-    async assignmentQueue(grant: Grant, before?: number, signal?: AbortSignal) {
-      const { status, data } = await http.request(ENDPOINTS.tasks.assignedByMe, { method: 'GET', signal, token: grant.sessionToken });
-      if (status >= 400) throw new AuthError('unavailable');
-      return pageTasks(asList(data, ['tasks', 'items', 'data']), undefined, before);
-    },
-
-    async assignees(grant: Grant, id: number, project: boolean, query?: string, signal?: AbortSignal, after?: string): Promise<TaskAssignees> {
-      const result = await readAssignOptions(grant, query, signal, after, project ? null : 'mobile-api-reassign');
+    async assignees(grant: Grant, id: number, project: boolean, query?: string, signal?: AbortSignal, after?: string, scoped = false): Promise<TaskAssignees> {
+      if (scoped) return readScopedAssignees(grant, { kind: 'team', taskId: id }, { query, after }, signal);
+      const result = await readAssignOptions(grant, query, signal, after, project ? null : 'mobile-api-reassign', project ? id : undefined);
       return { id, ...result, context: null };
     },
 
-    async standaloneAssignees(grant: Grant, context: TaskContext, query?: string, signal?: AbortSignal, after?: string): Promise<TaskAssignees> {
+    async projectAssignees(grant: Grant, projectId: number, options: { taskId?: number; query?: string; after?: string }, signal?: AbortSignal): Promise<TaskAssignees> {
+      return readScopedAssignees(grant, { kind: 'project', projectId, taskId: options.taskId }, options, signal);
+    },
+
+    async standaloneAssignees(grant: Grant, context: TaskContext, query?: string, signal?: AbortSignal, after?: string, scoped = false): Promise<TaskAssignees> {
+      if (scoped) return readScopedAssignees(grant, { kind: 'team', context }, { query, after }, signal);
       const result = await readAssignOptions(grant, query, signal, after, null);
       return { id: null, ...result, context };
     },
@@ -194,19 +356,21 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
     },
 
     async createTask(grant: Grant, target: number | StandaloneTask, draft: TaskDraft, signal?: AbortSignal): Promise<number> {
-      const person = assigneeCache.get(draft.candidate);
+      const employeeId = posInt(draft.candidate);
+      const person = employeeId === null ? assigneeCache.get(draft.candidate) : undefined;
       let customer = '';
       let productSuit = '';
       let productTool = '';
-      let functionName = 'DEVELOPMENT';
-      let responsibility = 'Developer';
+      let functionName: string;
+      let responsibility: string;
       if (typeof target === 'number') {
+        if (!draft.dueAt || !Number.isFinite(Date.parse(draft.dueAt))) throw new AuthError('invalid-task-draft');
         const project = await deps.ensureProject(grant, target, signal);
         customer = project.customer;
         productSuit = project.suite;
         productTool = project.tool;
-        functionName = project.function || functionName;
-        responsibility = project.responsibility || responsibility;
+        functionName = project.function;
+        responsibility = project.responsibility || 'NA';
       } else {
         customer = target.context.customer;
         productSuit = target.context.suite;
@@ -215,6 +379,8 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
         responsibility = target.responsibility;
       }
       const payload = {
+        ...(typeof target === 'number' ? { projectId: target, assigneeId: draft.candidate, title: draft.module, dueAt: draft.dueAt } : {}),
+        ...(typeof target !== 'number' && employeeId !== null ? { assigneeId: draft.candidate } : {}),
         customer,
         productSuit,
         productTool,
@@ -225,9 +391,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
         responsibility,
         priority: draft.priority,
         weightage: draft.weight,
-        assignedTo: person?.name ?? draft.candidate,
-        teamLeader: person?.lead ?? '',
-        manager: person?.manager ?? '',
+        ...(employeeId === null ? { assignedTo: person?.name ?? draft.candidate, teamLeader: person?.lead ?? '', manager: person?.manager ?? '' } : {}),
         tester: '',
         startDate: toIsoDay(draft.start),
         endDate: toIsoDay(draft.due),
@@ -236,6 +400,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       const { status, data } = await http.request(ENDPOINTS.tasks.root, {
         method: 'POST',
         body: payload,
+        idempotencyKey: draft.requestKey,
         signal,
         token: grant.sessionToken,
       });
@@ -244,7 +409,10 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       if (status >= 400) throw new AuthError('unavailable');
       const body = asRecord(data) ?? {};
       const taskRow = asRecord(body.task) ?? body;
-      return posInt(taskRow.taskId ?? taskRow.id ?? taskRow.srNo) ?? Math.floor(Date.now() % 1_000_000) + 1000;
+      const id = taskId(taskRow);
+      if (id === null || (typeof target === 'number' && taskProjectId(taskRow) !== target)
+        || (employeeId !== null && posInt(taskRow.assigneeId) !== employeeId)) throw new AuthError('bad-response');
+      return id;
     },
 
     async workLog(grant: Grant, id: number, signal?: AbortSignal, before?: number): Promise<WorkLog> {
@@ -258,7 +426,9 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       const body = asRecord(data) ?? {};
       const task = asRecord(body.task) ?? body;
       const taskStatus = firstStr(task, ['status', 'taskStatus']);
-      const completed = /completed|closed/i.test(taskStatus);
+      const completion = readTaskCompletion(task.completion);
+      const completed = completion ? completion.stage === 'COMPLETED' : /completed|closed/i.test(taskStatus);
+      const reviewPending = completion?.stage === 'LEAD_REVIEW' || completion?.stage === 'MANAGER_REVIEW';
       const rawLogs = asList(body.workLogs ?? body.logs ?? body.entries ?? body.history ?? data, ['workLogs', 'logs', 'entries', 'history', 'items']);
       const today = toLegacyDate(firstStr(body, ['date', 'serverDate'])) || todayLegacy();
       let mapped: WorkLogEntry[] = rawLogs.map((row, idx) => ({
@@ -279,6 +449,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
         hasMore,
         date: today,
         completed,
+        reviewPending,
         loggedToday,
         next: hasMore ? page.at(-1)!.id : null,
       };
@@ -297,23 +468,10 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       if (status >= 400) throw new AuthError('unavailable');
     },
 
-    async completeTask(grant: Grant, id: number, signal?: AbortSignal): Promise<void> {
-      const { status } = await http.request(ENDPOINTS.tasks.complete(id), {
-        method: 'POST',
-        body: {},
-        signal,
-        token: grant.sessionToken,
-      });
-      if (status === 404) throw new AuthError('not-found');
-      if (status === 409) throw new AuthError('task-closed', id);
-      if (status >= 400) throw new AuthError('unavailable');
-    },
-
-    async reassignTask(grant: Grant, id: number, _revision: string, candidate: string, signal?: AbortSignal): Promise<void> {
-      const person = assigneeCache.get(candidate);
+    async reassignTask(grant: Grant, id: number, revision: string, candidate: string, signal?: AbortSignal, projectId?: number): Promise<void> {
       const { status } = await http.request(ENDPOINTS.tasks.reassign(id), {
         method: 'POST',
-        body: { assignedTo: person?.name ?? candidate },
+        body: reassignBody({ id, revision, candidate, projectId }),
         signal,
         token: grant.sessionToken,
       });
@@ -325,10 +483,9 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
 
     async reassignTasks(grant: Grant, items: readonly TaskTransfer[], signal?: AbortSignal): Promise<void> {
       for (const item of items) {
-        const person = assigneeCache.get(item.candidate);
         const { status } = await http.request(ENDPOINTS.tasks.reassign(item.id), {
           method: 'POST',
-          body: { assignedTo: person?.name ?? item.candidate },
+          body: reassignBody(item),
           signal,
           token: grant.sessionToken,
         });
@@ -378,8 +535,8 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       const hasMore = history.length > 20;
       const approval = firstStr(
         body,
-        ['approval', 'dateApproval', 'dateStatus', 'updateDateStatus', 'status'],
-        firstStr(detail, ['dateApproval', 'dateStatus', 'updateDateStatus']),
+        ['dateRequestStatus', 'approval', 'dateApproval', 'dateStatus', 'updateDateStatus', 'status'],
+        firstStr(detail, ['dateRequestStatus', 'dateApproval', 'dateStatus', 'updateDateStatus']),
       );
       const hasPending = Boolean(pending) || /pending/i.test(approval);
       const canApprove = typeof body.canApprove === 'boolean'
@@ -398,7 +555,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       return {
         taskId: id,
         start: firstStr(body, ['start', 'startDate'], firstStr(detail, ['start', 'startDate'])),
-        due: firstStr(body, ['due', 'endDate', 'dueDate'], firstStr(detail, ['due', 'endDate', 'dueDate'])),
+        due: firstStr(body, ['due', 'endDate', 'dueDate'], firstStr(detail, ['due', 'endDate', 'dueDate'], firstStr(detail, ['dueAt']).slice(0, 10))),
         approval,
         requestedStart,
         requestedDue,
@@ -420,7 +577,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       signal?: AbortSignal,
     ) {
       const payload = {
-        startDate: toIsoDay(start ?? due),
+        ...(start?.trim() ? { startDate: toIsoDay(start) } : {}),
         endDate: toIsoDay(due),
         reason,
       };

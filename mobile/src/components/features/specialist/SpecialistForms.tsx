@@ -1,3 +1,4 @@
+import { CatalogUnavailable } from '../../reusable/CatalogPages';
 import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
@@ -138,8 +139,7 @@ export function SpecialistCreateForm({ kind, role, cancel, onSaved }: FormProps 
       }} /> : null}
     {result.kind === 'loading' ? <Text style={type.caption}>Loading options…</Text> : null}
     {result.kind === 'error' ? <>
-      <FormMessage message={specialistError(result.code)} />
-      {result.code === 'forbidden' ? null : <TextAction label="Try again" onPress={reload} />}
+      <CatalogUnavailable code={result.code} onRetry={reload} />
     </> : null}
     {result.kind === 'ready' ? <>
       {result.data.contexts.length ? result.data.contexts.map((context) => <SpecialistChoice key={context.id}

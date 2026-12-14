@@ -7,6 +7,9 @@ import { canOpenSales } from '../../domain/future/sales-contract';
 import { canOpenOrders } from '../../domain/future/orders-contract';
 import { canOpenSpecialist } from '../../domain/future/specialist-contract';
 import { taskActivityRead } from '../../domain/tasks/task-register';
+import { assignedByMe, assignedToMe } from '../../domain/tasks/work-queues';
+import { teamAccess } from '../../domain/projects/team-contract';
+import { canReadDirectReports } from '../../domain/tasks/tasks-contract';
 import { hasServiceTab } from '../../domain/helpdesk/workspace-contract';
 import { isManagingDirector } from '../../domain/projects/md-home';
 import { hasNativeGlass, NativeTabBar } from '../../components/reusable/Glass';
@@ -14,16 +17,21 @@ import { Icon } from '../../components/reusable/Primitives';
 import { useReducedMotion } from '../../theme/motion';
 import { usePalette } from '../../theme/theme';
 
+const profileTabSymbol = { default: 'person.crop.circle', selected: 'person.crop.circle.fill' } as const;
+
 export default function WorkLayout() {
   const color = usePalette();
   const { state } = useSession();
   const reduced = useReducedMotion();
   if (state.kind !== 'active') return null;
   const { capabilities, role } = state.session.identity;
-  const canOpenWork = capabilities.includes('tasks.assigned-by-me') || capabilities.includes(taskActivityRead) || canOpenSpecialist(capabilities);
+  const canOpenWork = capabilities.includes(assignedByMe) || capabilities.includes(assignedToMe) || capabilities.includes(taskActivityRead)
+    || canOpenSpecialist(capabilities) || canReadDirectReports(role, capabilities) || capabilities.includes('tasks.completion.review')
+    || capabilities.includes(teamAccess.directory);
   const canOpenCommercial = canOpenSales(capabilities) || canOpenOrders(capabilities);
   const canOpenService = hasServiceTab(role);
   const canOpenMdHome = isManagingDirector(role);
+  const workTabLabel = canOpenMdHome ? 'Team' : 'My work';
   if (hasNativeGlass()) {
     return <NativeTabBar.Provider value>
       <NativeTabs tintColor={color.blue} minimizeBehavior={reduced ? 'never' : 'onScrollDown'}>
@@ -36,8 +44,8 @@ export default function WorkLayout() {
         <NativeTabs.Trigger.Label>Projects</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="tasks" disableAutomaticContentInsets hidden={!canOpenWork} testID="tab-work">
-        <NativeTabs.Trigger.Icon sf={{ default: 'checklist', selected: 'checklist.checked' }} />
-        <NativeTabs.Trigger.Label>My work</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={canOpenMdHome ? profileTabSymbol : { default: 'checklist', selected: 'checklist.checked' }} />
+        <NativeTabs.Trigger.Label>{workTabLabel}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="sales" disableAutomaticContentInsets hidden={!canOpenCommercial} testID="tab-sales">
         <NativeTabs.Trigger.Icon sf={{ default: 'briefcase', selected: 'briefcase.fill' }} />
@@ -48,7 +56,7 @@ export default function WorkLayout() {
         <NativeTabs.Trigger.Label>Service</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="profile" disableAutomaticContentInsets testID="tab-profile">
-        <NativeTabs.Trigger.Icon sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }} />
+        <NativeTabs.Trigger.Icon sf={profileTabSymbol} />
         <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       </NativeTabs>
@@ -72,8 +80,8 @@ export default function WorkLayout() {
       <Tabs.Screen name="projects" options={{ title: 'Projects', tabBarIcon: ({ color }) => <Icon name="projects" tint={color} size={23} /> }} />
     </Tabs.Protected>
     <Tabs.Protected guard={canOpenWork}>
-      <Tabs.Screen name="tasks" options={{ title: 'My work', tabBarButtonTestID: 'tab-work',
-        tabBarIcon: ({ color }) => <Icon name="work" tint={color} size={23} /> }} />
+      <Tabs.Screen name="tasks" options={{ title: workTabLabel, tabBarButtonTestID: 'tab-work',
+        tabBarIcon: ({ color }) => <Icon name={canOpenMdHome ? 'profile' : 'work'} tint={color} size={23} /> }} />
     </Tabs.Protected>
     <Tabs.Protected guard={canOpenCommercial}>
       <Tabs.Screen name="sales" options={{ title: 'Sales', tabBarButtonTestID: 'tab-sales',
