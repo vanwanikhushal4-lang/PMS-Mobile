@@ -8,7 +8,7 @@ body:
   content: |-
     {
       "challengeToken": "{{challengeToken}}",
-      "otp": "123456"
+      "otp": "{{pmsOtp}}"
     }
 auth:
   type: noauth

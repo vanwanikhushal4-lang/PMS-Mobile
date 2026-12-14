@@ -9,6 +9,7 @@ export type ApiRequestOptions = {
   token?: string;
   timeoutMs?: number;
   debugFeature?: string;
+  idempotencyKey?: string;
 };
 
 export type ApiUploadOptions = {
@@ -249,6 +250,7 @@ export function createHttpClient(baseUrl: URL, instance: AxiosInstance = createA
         'Cache-Control': 'no-store',
         ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(options.token === undefined ? {} : { Authorization: `Bearer ${options.token}` }),
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
       };
       const result = await execute<T>(
         url,

@@ -14,12 +14,12 @@ import { createThemedStyles, usePalette } from '../../../theme/theme';
 
 const noteLimit = 255;
 
-export function TaskWorkLog({ id, onComplete }: { id: number; onComplete: () => void }) {
+export function TaskWorkLog({ id, readOnly = false }: { id: number; readOnly?: boolean }) {
   const color = usePalette();
   const styles = useStyles();
   const type = useTypography();
   const { state, expire } = useSession();
-  const [mode, setMode] = useState<'progress' | 'complete' | null>(null);
+  const [mode, setMode] = useState(false);
   const [entryEdit, setEntryEdit] = useState<{ entry: WorkLogEntry; remove: boolean; key: string } | null>(null);
   const [pages, setPages] = useState<number[]>([]);
   const [note, setNote] = useState('');
@@ -38,19 +38,19 @@ export function TaskWorkLog({ id, onComplete }: { id: number; onComplete: () => 
   const { result, lastReady, reload } = useProtectedRead(read);
   const denied = result.kind === 'error' && (result.code === 'not-found' || result.code === 'forbidden');
   const log = result.kind === 'ready' ? result.data : denied || before !== undefined ? null : lastReady;
-  const canEdit = result.kind === 'ready' && !result.data.completed;
+  const canEdit = !readOnly && result.kind === 'ready' && !result.data.completed && !result.data.reviewPending;
 
   function select(next: typeof mode) {
     Keyboard.dismiss();
     setMode(next);
     setError('');
-    if (next !== 'progress') setNote('');
+    if (!next) setNote('');
   }
 
   async function submit() {
     if (!authClient || state.kind !== 'active' || (!mode && !entryEdit) || pending.current || result.kind !== 'ready') return;
     const text = note.trim();
-    if ((mode === 'progress' || (entryEdit && !entryEdit.remove)) && (!text || text.length > noteLimit)) {
+    if ((mode || (entryEdit && !entryEdit.remove)) && (!text || text.length > noteLimit)) {
       setError(text ? 'Shorten the progress note to 255 characters.' : 'Enter a progress note.');
       return;
     }
@@ -65,27 +65,22 @@ export function TaskWorkLog({ id, onComplete }: { id: number; onComplete: () => 
       if (entryEdit?.entry.actions) {
         await authClient.changeWorkLog(grant, id, { entryId: entryEdit.entry.id, revision: entryEdit.entry.actions.revision,
           requestKey: entryEdit.key, ...(entryEdit.remove ? {} : { note: text }) }, request.signal);
-      } else if (mode === 'complete') await authClient.completeTask(grant, id, request.signal);
-      else await authClient.logProgress(grant, id, text, request.signal);
+      } else await authClient.logProgress(grant, id, text, request.signal);
       if (request.signal.aborted) return;
-      if (mode === 'complete') {
-        onComplete();
-      } else {
-        setNote('');
-        setMode(null);
-        setSaved(entryEdit ? entryEdit.remove ? 'Log entry removed' : 'Log entry updated' : 'Progress saved');
-        setEntryEdit(null);
-        setRetryEntry(false);
-        setPages([]);
-        reload();
-      }
+      setNote('');
+      setMode(false);
+      setSaved(entryEdit ? entryEdit.remove ? 'Log entry removed' : 'Log entry updated' : 'Progress saved');
+      setEntryEdit(null);
+      setRetryEntry(false);
+      setPages([]);
+      reload();
     } catch (failure) {
       if (request.signal.aborted) return;
       const code = failure instanceof AuthError ? failure.code : null;
       if (code === 'expired') {
         expire(grant.sessionToken);
       } else if (code === 'progress-already-logged' || code === 'task-closed' || code === 'not-found' || code === 'forbidden' || code === 'task-activity-conflict') {
-        setMode(null);
+        setMode(false);
         setEntryEdit(null);
         setRetryEntry(false);
         setError(code === 'progress-already-logged' ? 'Today’s progress is already logged.'
@@ -119,23 +114,16 @@ export function TaskWorkLog({ id, onComplete }: { id: number; onComplete: () => 
     {error ? <FormMessage message={error} /> : null}
     {canEdit && !mode && !entryEdit && before === undefined ? <View style={styles.actions}>
       {log?.loggedToday && !saved ? <Text style={type.caption}>Today’s progress is logged</Text> : null}
-      {!log?.loggedToday ? <TextAction label="Add progress" onPress={() => select('progress')} testID="task-add-progress" /> : null}
-      <TextAction label="Mark complete" onPress={() => select('complete')} testID="task-mark-complete" />
+      {!log?.loggedToday ? <TextAction label="Add progress" onPress={() => select(true)} testID="task-add-progress" /> : null}
     </View> : null}
-    {canEdit && mode ? <Phase key={mode} shift={12}><View style={styles.editor}>
-      {mode === 'progress' ? <>
-        <Field label="Progress note" testID="task-progress-note" value={note} onChangeText={setNote}
-          maxLength={noteLimit} multiline autoCapitalize="sentences" editable={!busy}
-          placeholder="What did you work on today?" style={styles.note} />
-        <Text style={styles.counter}>{note.length} / {noteLimit}</Text>
-        <Text style={type.caption}>A progress note leaves the task’s main status unchanged.</Text>
-      </> : <>
-        <Text style={styles.title}>Complete task T-{id}?</Text>
-        <Text style={type.body}>The task moves to Completed and SCM records the change in its work log.</Text>
-      </>}
-      <Action label={busy ? 'Saving…' : mode === 'progress' ? 'Save progress' : 'Complete task'}
+    {canEdit && mode ? <Phase shift={12}><View style={styles.editor}>
+      <Field label="Progress note" testID="task-progress-note" value={note} onChangeText={setNote}
+        maxLength={noteLimit} multiline autoCapitalize="sentences" editable={!busy}
+        placeholder="What did you work on today?" style={styles.note} />
+      <Text style={styles.counter}>{note.length} / {noteLimit}</Text>
+      <Action label={busy ? 'Saving…' : 'Save progress'}
         icon="check" busy={busy} onPress={() => void submit()} testID="task-work-log-submit" />
-      <TextAction label="Cancel" disabled={busy} onPress={() => select(null)} />
+      <TextAction label="Cancel" disabled={busy} onPress={() => select(false)} />
     </View></Phase> : null}
     {entryEdit && result.kind === 'ready' ? <Phase key={entryEdit.entry.id + ':' + entryEdit.remove} shift={12}>
       {entryEdit.remove ? <Text style={type.body}>Remove this progress note from the work log? Its audit record will remain available.</Text>
@@ -155,7 +143,7 @@ export function TaskWorkLog({ id, onComplete }: { id: number; onComplete: () => 
         <Text style={type.eyebrow}>{[entry.date || 'Date unavailable', entry.status].filter(Boolean).join(' · ')}</Text>
         {entry.note ? <Text style={type.body}>{entry.note}</Text> : null}
         {entry.author ? <Text style={type.caption}>{entry.author}</Text> : null}
-        {result.kind === 'ready' && entry.actions && !mode && !entryEdit ? <View style={styles.actions}>
+        {canEdit && entry.actions && !mode && !entryEdit ? <View style={styles.actions}>
           {entry.actions.edit ? <TextAction label="Edit entry" onPress={() => {
             setSaved(''); setError(''); setNote(entry.note); setEntryEdit({ entry, remove: false, key: submissionKey() });
           }} /> : null}

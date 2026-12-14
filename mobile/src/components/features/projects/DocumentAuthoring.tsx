@@ -1,3 +1,4 @@
+import { CatalogUnavailable } from '../../reusable/CatalogPages';
 import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
@@ -39,8 +40,7 @@ export function DocumentAuthoring({ id, scope, recordId, onSave }: {
       }} /> : null}
     {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading document options…</Text> : null}
     {result.kind === 'error' ? <>
-      <FormMessage message={result.code === 'forbidden' || result.code === 'not-found' ? 'Document authoring is unavailable for this record.' : 'Couldn’t load document options.'} />
-      <TextAction label="Try again" onPress={reload} />
+      <CatalogUnavailable code={result.code} onRetry={reload} />
     </> : null}
     {result.kind === 'ready' ? <Phase key={query + ':' + before} shift={10}>
       {result.data.links.length ? result.data.links.map((link) => <Action key={link.id}

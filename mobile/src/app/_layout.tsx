@@ -39,6 +39,7 @@ function Routes() {
       <Stack.Protected guard={state.kind === 'signed-out'}><Stack.Screen name="sign-in" /></Stack.Protected>
       <Stack.Protected guard={state.kind === 'active'}>
         <Stack.Screen name="(work)" />
+        <Stack.Screen name="task-alerts" />
       </Stack.Protected>
       <Stack.Protected guard={state.kind === 'active' && canOpenOrders(state.session.identity.capabilities)}>
         <Stack.Screen name="orders" />

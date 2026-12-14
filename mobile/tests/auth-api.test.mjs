@@ -33,7 +33,7 @@ test('sign-in validates JWT/identity, persists scoped grants, and handles HTTP a
     role: 'Developer',
     permissions: ['Home'],
   };
-  const account = { companyCode: 'VSPL', username: '10473', password: 'Velox@123' };
+  const account = { companyCode: 'VSPL', username: '10473', password: 'Fixture-only-password-32' };
 
   const makeClient = (status, data, responseURL) => createApiClient(config, createAxios({
     adapter: async (req) => ({

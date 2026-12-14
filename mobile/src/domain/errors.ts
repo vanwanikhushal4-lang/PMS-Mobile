@@ -1,7 +1,7 @@
 export class AuthError extends Error {
   readonly code: 'transport' | 'bad-response' | 'expired' | 'unavailable' | 'forbidden' | 'not-found' | 'progress-already-logged' | 'task-closed'
     | 'date-range' | 'date-reason-length' | 'date-change-conflict' | 'date-no-reviewer'
-    | 'invalid-task-draft' | 'task-weight-limit' | 'task-assignment-conflict' | 'candidate-unavailable'
+    | 'invalid-task-draft' | 'task-weight-limit' | 'task-assignment-conflict' | 'candidate-unavailable' | 'task-completion-conflict'
     | 'invalid-project-draft' | 'project-context-unavailable' | 'project-function-unavailable' | 'project-request-conflict' | 'project-duplicate'
     | 'project-review-conflict' | 'invalid-kickoff' | 'invalid-kickoff-file' | 'kickoff-conflict' | 'kickoff-participants-unavailable'
     | 'invalid-contact' | 'contact-conflict' | 'invalid-code' | 'challenge-expired' | 'rate-limited' | 'activation-conflict'
