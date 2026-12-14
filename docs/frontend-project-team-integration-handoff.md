@@ -7,7 +7,7 @@ Use the existing mobile implementation for **MD → Project Manager → Team Lea
 | Repository | Integration revision |
 | --- | --- |
 | PMS-Mobile | `codex/project-team-visibility`. [`f7279bf`](https://github.com/vanwanikhushal4-lang/PMS-Mobile/commit/f7279bf18d2d34a21a2a9489bd571d06f0aecb70) is the published starting point. Include the follow-up mobile adapter changes for `57d7222` when preparing the staging build. [Review the published changes against main](https://github.com/vanwanikhushal4-lang/PMS-Mobile/compare/main...codex/project-team-visibility). |
-| PMS-backend | `main` at [`57d7222`](https://github.com/vanwanikhushal4-lang/PMS-backend/commit/57d7222f2f0f65c5109e47f1de6cbca075d7b2d7). Confirm the revision deployed to staging. |
+| PMS-backend | `main` at [`24686e2`](https://github.com/vanwanikhushal4-lang/PMS-backend/commit/24686e25de0eac8c9097cb1ee4879eed428ebdfc). Confirm the revision deployed to staging. |
 
 ## What the app already implements
 
@@ -20,15 +20,15 @@ Use the existing mobile implementation for **MD → Project Manager → Team Lea
 | **My work** | The employee can open **To me**, **Completed**, and **Team** with their existing account. Only MD gets the company-wide employee roster. The Project Manager sees their managed teams. A Team Lead and an employee see their own team. |
 | **Task alerts and completion** | The app displays the backend's in-app alerts. After the deadline the assignee gets the initial alert, then the Team Lead at 24 hours, Project Manager at 48 hours, and MD at 72 hours. Submission and review controls use the backend's per-task completion permissions. |
 
-## Integration with backend `57d7222`
+## Integration with backend `24686e2`
 
-The follow-up mobile changes handle the deployed staffing and kickoff API shapes. Confirm the same payloads during staging verification.
+The follow-up mobile changes handle the shipped staffing, kickoff, and other employee picker API shapes. Confirm the same payloads during staging verification.
 
 | Surface | Integration work |
 | --- | --- |
 | **Project detail and staffing save** | Mobile accepts a positive numeric `staffing.revision` and `projectManager: null` on legacy records. The staffing update sends the numeric revision and decimal string `teamLeadId` accepted by the Spring DTO. Actions use `canSetTeamLead` and `canAssignTasks`. [Backend staffing response](https://github.com/vanwanikhushal4-lang/PMS-backend/blob/57d7222f2f0f65c5109e47f1de6cbca075d7b2d7/src/main/java/com/velox/itsm/api/MobilePmsService.java#L2497) |
 | **Kickoff participant picker** | Mobile uses `GET /api/mobile/documents/kickoffs/people-options?q=…` when the server advertises scoped employee access. It accepts company scope only for MD and submits stable employee IDs for scoped selections. Verify the participant picker and scheduling on staging. [Backend kickoff route](https://github.com/vanwanikhushal4-lang/PMS-backend/blob/57d7222f2f0f65c5109e47f1de6cbca075d7b2d7/src/main/java/com/velox/itsm/api/MobileDocumentController.java#L169) |
-| **Standalone tasks and requirement/understanding authoring** | The mobile branch requests `scope=team` for these pickers. At `57d7222`, the task picker accepts explicit `scope=project` only. Confirm a role-scoped contract with the backend team before enabling these pickers for non-MD accounts. The legacy standalone service includes Admin in its company-wide candidate branch. Keep the existing scope checks for non-MD users. [Backend task picker and scope checks](https://github.com/vanwanikhushal4-lang/PMS-backend/blob/57d7222f2f0f65c5109e47f1de6cbca075d7b2d7/src/main/java/com/velox/itsm/api/MobilePmsService.java#L986) |
+| **Standalone tasks and requirement/understanding authoring** | The standalone picker requests `scope=team` and accepts `team`, `managed`, and MD-only `company` responses. Document authoring uses the separate project-scoped `/api/mobile/documents/people-options` route. New submissions include the exact project and selected employee IDs. The backend handoff records the remaining product-context and staffing fallback checks. [Backend status and remaining checks](backend-project-team-visibility-handoff.md#status-at-backend-24686e2) |
 
 ## Connect the staging build
 
@@ -55,4 +55,4 @@ If the installed Node version requires TypeScript stripping for `node --test`, r
 3. Use a backend-approved overdue fixture or controlled clock. Confirm the assignee receipt and the Team Lead, Project Manager, and MD stages in their individual feeds. Verify completion, a changed deadline, and scheduler replay. Test push or email separately if those channels are part of the release.
 4. Submit and approve a task through the app. Confirm that completion permissions and any Reporting Manager review come from the server, and that the task appears in **Completed** only after the required approval.
 
-**Local evidence.** All 57 backend mobile tests passed at `57d7222`. The suite exercises the hierarchy and completion flow in four departments, cross-company scope, migration scripts against H2, and simulated overdue delivery. The frontend adapter tests cover the shipped staffing and kickoff wire formats. Record the staging frontend/backend SHAs, role matrix, and alert receipts before sign-off. [Backend handoff and acceptance detail](backend-project-team-visibility-handoff.md)
+**Local evidence.** All 61 backend mobile tests passed at `24686e2`, including the new standalone and document picker tests. The suite also exercises the four-department workflow, cross-company scope, migration scripts against H2, and simulated overdue delivery. Record the staging frontend/backend SHAs, role matrix, and alert receipts before sign-off. [Backend handoff and acceptance detail](backend-project-team-visibility-handoff.md)

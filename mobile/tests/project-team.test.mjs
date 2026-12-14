@@ -95,7 +95,8 @@ test('standalone task and document choosers reject company-wide and mismatched e
   const context = { customer: 'Acme', suite: 'Service', tool: 'PMS' };
   const team = { scope: 'team', nextCursor: null, items: [{ id: 42, name: 'Casey' }] };
   let rosterScope = 'team';
-  let kickoffProject = 84;
+  let documentProject = 84;
+  let documentScope = 'project';
   const api = client((url, request) => {
     switch (url.pathname) {
       case '/api/mobile/projects/84': return { data: { id: 84, projectName: 'Acme' } };
@@ -109,15 +110,27 @@ test('standalone task and document choosers reject company-wide and mismatched e
         assert.equal(body.personInMeeting, '42, 43, 44');
         return { status: 201, data: { id: 99 } };
       }
+      case '/api/mobile/documents/people-options': {
+        assert.equal(url.searchParams.get('projectId'), '84');
+        const purpose = url.searchParams.get('purpose');
+        assert.equal(url.searchParams.get('recordId'), purpose === 'understanding' ? '50' : null);
+        if (purpose === 'understanding') {
+          assert.equal(url.searchParams.get('q'), 'Casey');
+          assert.equal(url.searchParams.get('after'), 'previous-document-page');
+        }
+        return { data: { ...team, scope: documentScope, purpose, projectId: documentProject,
+          ...(purpose === 'understanding' ? { recordId: 50 } : {}) } };
+      }
+      case '/api/mobile/documents/understandings': {
+        const body = JSON.parse(request.data);
+        assert.equal(body.projectId, 84);
+        assert.equal(body.teamLeadId, '21');
+        assert.deepEqual(body.developerIds, ['44']);
+        assert.equal(body.developers, undefined);
+        return { status: 201, data: { data: { id: 50, projectId: 84, teamLeadId: 21, developerIds: [44] } } };
+      }
       case '/api/mobile/tasks/assign-options': {
         assert.equal(url.searchParams.get('scope'), 'team');
-        const purpose = url.searchParams.get('purpose');
-        if (purpose) {
-          assert.equal(url.searchParams.get('projectId'), '84');
-          assert.equal(purpose, 'requirement');
-          assert.equal(url.searchParams.get('recordId'), null);
-          return { data: { ...team, scope: rosterScope, purpose, projectId: kickoffProject } };
-        }
         if (url.searchParams.has('taskId')) {
           assert.equal(url.searchParams.get('taskId'), '71');
           return { data: { ...team, scope: rosterScope, taskId: 71, revision: '7' } };
@@ -133,24 +146,33 @@ test('standalone task and document choosers reject company-wide and mismatched e
       default: throw new Error('Unexpected route ' + url.pathname);
     }
   });
-  const loadStandalone = () => api.standaloneAssignees(grant, context, undefined, undefined, undefined, true);
+  const loadStandalone = (isMd = false) => api.standaloneAssignees(grant, context, undefined, undefined, undefined, { isMd });
   const loadDocument = () => api.documentOptions(grant, 84, 'requirement', { teamChoices: true });
   const loadKickoff = (isMd = false) => api.kickoffOptions(grant, { id: 84, recordId: 50, teamChoices: true, isMd }, 'Casey');
   assert.equal((await loadStandalone()).items[0].key, '42');
   assert.equal((await loadDocument()).leads[0].id, 42);
+  assert.equal((await api.documentPeople(grant, { projectId: 84, purpose: 'understanding', recordId: 50 },
+    { q: 'Casey', after: 'previous-document-page' })).items[0].id, 42);
+  assert.equal(await api.createProjectDocument(grant, {
+    id: 84, scope: 'understanding', orderId: 11, leadId: 21, developerIds: [44], requestKey: 'document-qa',
+    fields: {}, scopedPeople: true, meta: { developers: 'Duplicate Name' },
+  }), 50);
   assert.equal((await loadKickoff()).roster.heads.choices[0].id, 42);
   assert.equal(await api.scheduleKickoffJson(grant, { id: 84, recordId: 50, time: '2026-12-20T12:30',
     heads: [42], sales: [43], managers: [44], mode: 'Physical Mode', rooms: ['Conference'], requestKey: 'kickoff-qa',
   }, 'PO-84', 'UD-50', undefined, true), 99);
-  const choices = await api.assignees(grant, 71, false, undefined, undefined, undefined, true);
+  const choices = await api.assignees(grant, 71, false, undefined, undefined, undefined, { isMd: false });
   await api.reassignTask(grant, 71, choices.revision, choices.items[0].key);
-  kickoffProject = 85;
+  documentProject = 85;
   await assert.rejects(loadDocument(), { code: 'bad-response' });
   rosterScope = 'managed';
   assert.equal((await loadKickoff()).roster.heads.choices[0].id, 42);
+  assert.equal((await loadStandalone()).items[0].key, '42');
   rosterScope = 'company';
-  kickoffProject = 84;
+  documentProject = 84;
+  documentScope = 'company';
   for (const load of [loadStandalone, loadDocument, loadKickoff]) await assert.rejects(load(), { code: 'bad-response' });
+  assert.equal((await loadStandalone(true)).items[0].key, '42');
   assert.equal((await loadKickoff(true)).roster.heads.choices[0].id, 42);
 });
 

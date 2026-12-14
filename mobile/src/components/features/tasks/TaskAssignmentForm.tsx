@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AuthError } from '../../../domain/errors';
 import type { Grant } from '../../../domain/auth/auth.contract';
+import { isManagingDirector } from '../../../domain/auth/capabilities';
 import { submissionKey } from '../../../domain/common/parsers';
 import { apiClient as authClient } from '../../../services/api/client';
 import { clock24, taskDay, taskDeadline, type PickerTime } from '../../../domain/projects/project-schedule';
@@ -50,6 +51,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   const { state, expire } = useSession();
   const projectId = target.kind === 'reassign' ? target.projectId : scope ? undefined : id;
   const choices = employeeChoiceScope(state.kind === 'active' ? state.session.identity : null, projectId !== undefined);
+  const isMd = state.kind === 'active' && isManagingDirector(state.session.identity.role);
   const [requestKey] = useState(submissionKey);
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
@@ -71,9 +73,10 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
     if (projectId !== undefined) {
       return authClient.projectAssignees(grant, projectId, { taskId: create ? undefined : id, query: term || undefined, after }, signal);
     }
-    return scope ? authClient.standaloneAssignees(grant, scope.context, term || undefined, signal, after, choices === 'team')
-      : authClient.assignees(grant, id, false, term || undefined, signal, after, choices === 'team');
-  }, [after, choices, create, id, projectId, scope, term]);
+    const scoped = choices === 'team' ? { isMd } : undefined;
+    return scope ? authClient.standaloneAssignees(grant, scope.context, term || undefined, signal, after, scoped)
+      : authClient.assignees(grant, id, false, term || undefined, signal, after, scoped);
+  }, [after, choices, create, id, isMd, projectId, scope, term]);
   const { result, reload } = useProtectedRead(read);
 
   function search(value: string) {

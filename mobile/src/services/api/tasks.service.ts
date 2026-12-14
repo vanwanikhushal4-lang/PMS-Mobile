@@ -21,8 +21,8 @@ type ProjectDeps = {
 };
 
 type AssigneeScope = { kind: 'project'; projectId: number; taskId?: number }
-  | { kind: 'team'; taskId: number }
-  | { kind: 'team'; context: TaskContext };
+  | { kind: 'team'; taskId: number; isMd: boolean }
+  | { kind: 'team'; context: TaskContext; isMd: boolean };
 
 type AssigneeFilters = { query?: string; after?: string };
 
@@ -191,7 +191,9 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
         customer: context?.customer, productSuit: context?.suite, productTool: context?.tool }, signal, token: grant.sessionToken,
     });
     const body = asRecord(data);
-    if (body?.scope !== scope.kind || !Array.isArray(body.items) || body.items.length > 30
+    const allowedScope = scope.kind === 'project' ? body?.scope === 'project'
+      : body?.scope === 'team' || body?.scope === 'managed' || (scope.isMd && body?.scope === 'company');
+    if (!body || !allowedScope || !Array.isArray(body.items) || body.items.length > 30
       || (projectId === undefined ? body.projectId != null : posInt(body.projectId) !== projectId)
       || (taskId === undefined ? body.taskId != null : posInt(body.taskId) !== taskId)) throw new AuthError('bad-response');
     const next = body.nextCursor;
@@ -316,8 +318,8 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       return pageTasks(rows, undefined, before);
     },
 
-    async assignees(grant: Grant, id: number, project: boolean, query?: string, signal?: AbortSignal, after?: string, scoped = false): Promise<TaskAssignees> {
-      if (scoped) return readScopedAssignees(grant, { kind: 'team', taskId: id }, { query, after }, signal);
+    async assignees(grant: Grant, id: number, project: boolean, query?: string, signal?: AbortSignal, after?: string, scoped?: { isMd: boolean }): Promise<TaskAssignees> {
+      if (scoped) return readScopedAssignees(grant, { kind: 'team', taskId: id, isMd: scoped.isMd }, { query, after }, signal);
       const result = await readAssignOptions(grant, query, signal, after, project ? null : 'mobile-api-reassign', project ? id : undefined);
       return { id, ...result, context: null };
     },
@@ -326,8 +328,8 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       return readScopedAssignees(grant, { kind: 'project', projectId, taskId: options.taskId }, options, signal);
     },
 
-    async standaloneAssignees(grant: Grant, context: TaskContext, query?: string, signal?: AbortSignal, after?: string, scoped = false): Promise<TaskAssignees> {
-      if (scoped) return readScopedAssignees(grant, { kind: 'team', context }, { query, after }, signal);
+    async standaloneAssignees(grant: Grant, context: TaskContext, query?: string, signal?: AbortSignal, after?: string, scoped?: { isMd: boolean }): Promise<TaskAssignees> {
+      if (scoped) return readScopedAssignees(grant, { kind: 'team', context, isMd: scoped.isMd }, { query, after }, signal);
       const result = await readAssignOptions(grant, query, signal, after, null);
       return { id: null, ...result, context };
     },
