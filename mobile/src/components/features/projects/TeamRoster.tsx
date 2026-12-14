@@ -45,6 +45,12 @@ export function TeamRoster({ projectId, isMd = false, version = 0, onMember }: {
           {member.tasks ? <Text style={type.caption}>
             {member.tasks.open} open · {member.tasks.completed} done · {member.tasks.overdue} overdue
           </Text> : null}
+          {member.tasks?.previews.length ? <View style={styles.tasks}>
+            {member.tasks.previews.map((task) => <View key={task.id} style={styles.task}>
+              <Text style={type.body}>{task.title}</Text>
+              <Text style={type.caption}>{task.status}</Text>
+            </View>)}
+          </View> : null}
           {onMember && member.tasks && member.tasks.open + member.tasks.completed > 0
             ? <TextAction label={'View tasks for ' + member.name} onPress={() => onMember(member)} /> : null}
         </View>)}
@@ -67,4 +73,6 @@ const useStyles = createThemedStyles((color) => ({
   member: { gap: 3, paddingVertical: 8, paddingHorizontal: 10, backgroundColor: color.panel, borderRadius: 8 },
   child: { borderStartWidth: 2, borderStartColor: color.edge },
   name: { color: color.text, fontSize: 16, fontWeight: '600' },
+  tasks: { gap: 6, marginTop: 4 },
+  task: { gap: 2, paddingStart: 8, borderStartWidth: 2, borderStartColor: color.edge },
 }));

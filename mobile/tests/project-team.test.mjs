@@ -38,11 +38,34 @@ test('project hierarchy preserves a partial branch and zero-task members, reject
   assert.deepEqual(decoded.rows.map(({ member, depth, context }) => [member.id, depth, context]),
     [[17, 0, true], [21, 1, false], [42, 2, false]]);
   assert.equal(decoded.rows[1].member.tasks.open, 0);
+  assert.deepEqual(decoded.rows[2].member.tasks.previews, []);
   assert.throws(() => readTeamPage(projectPage, { projectId: 85 }), { code: 'bad-response' });
   assert.throws(() => readTeamPage({ ...projectPage, ancestors: [] }, { projectId: 84 }), { code: 'bad-response' });
   assert.throws(() => readTeamPage({ ...projectPage, ancestors: [{ ...manager, parentId: member.id }] }, { projectId: 84 }),
     { code: 'bad-response' });
   assert.throws(() => readTeamPage({ ...projectPage, nextCursor: 'c1' }, { projectId: 84 }, 'c1'), { code: 'bad-response' });
+});
+
+test('the project glance displays task titles and status only under their verified assignee', async () => {
+  const preview = { id: 71, projectId: 84, assigneeId: 42, title: 'Review launch plan', status: 'In progress' };
+  const page = { ...projectPage, items: [{ ...member, tasks: { ...counts, previews: [preview] } }, projectPage.items[1]] };
+  const api = client((url) => {
+    assert.equal(url.pathname, '/api/mobile/projects/84/team');
+    return { data: page };
+  });
+  const load = () => api.team(grant, { projectId: 84 });
+  const view = await load();
+  assert.deepEqual(view.rows.map(({ member }) => member.tasks?.previews), [undefined, [],
+    [{ id: 71, title: 'Review launch plan', status: 'In progress' }]]);
+
+  for (const previews of [[{ ...preview, projectId: 85 }], [{ ...preview, assigneeId: 21 }], [preview, preview],
+    [preview, { ...preview, id: 72 }, { ...preview, id: 73 }]]) {
+    page.items[0].tasks.previews = previews;
+    await assert.rejects(load(), { code: 'bad-response' });
+  }
+  const directoryWithTask = directory('team');
+  directoryWithTask.items = [{ ...member, tasks: { ...counts, previews: [preview] } }];
+  assert.throws(() => readTeamPage(directoryWithTask, { isMd: false }), { code: 'bad-response' });
 });
 
 test('only the MD view can accept a company directory response', async () => {

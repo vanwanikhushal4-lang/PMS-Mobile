@@ -33,7 +33,7 @@ Implement these authenticated routes under `/api/mobile`. In-app hierarchy views
 | `GET /projects/{id}/team` | `after?` | `project` with the exact requested `projectId` and members visible in that project |
 | `GET /projects/{id}/tasks` | Existing `cursor?`, optional `q?`, optional `assigneeId?` | Existing page, scoped before search and pagination. When filtering by an employee, echo `assigneeId` in the top-level envelope, even for an empty page. Include that same ID in every returned task and the exact `projectId` in every task. |
 
-Team page example for an authorized project. Include only the ancestors necessary to render the current page. When a parent is outside the viewer's visibility, return a null parent ID instead of leaking the hidden ID. No names, counts, or cursor metadata from outside scope.
+Team page example for an authorized project. Include only the ancestors necessary to render the current page. When a parent is outside the viewer's visibility, return a null parent ID instead of leaking the hidden ID. Keep names, counts, task previews, and cursor metadata within scope.
 
 ```json
 {
@@ -44,14 +44,21 @@ Team page example for an authorized project. Include only the ancestors necessar
     {"id": 17, "parentId": null, "name": "Aarohi Patel", "role": "Project Manager", "department": "Marketing"}
   ],
   "items": [
-    {"id": 21, "parentId": 17, "name": "Sana Roy", "role": "Team Lead", "department": "Marketing", "tasks": {"open": 0, "completed": 0, "overdue": 0}},
-    {"id": 42, "parentId": 21, "name": "Ravi Shah", "role": "Analyst", "department": "Marketing", "tasks": {"open": 2, "completed": 1, "overdue": 1}}
+    {"id": 21, "parentId": 17, "name": "Sana Roy", "role": "Team Lead", "department": "Marketing", "tasks": {"open": 0, "completed": 0, "overdue": 0, "previews": []}},
+    {"id": 42, "parentId": 21, "name": "Ravi Shah", "role": "Analyst", "department": "Marketing", "tasks": {
+      "open": 2, "completed": 1, "overdue": 1,
+      "previews": [
+        {"id": 71, "projectId": 84, "assigneeId": 42, "title": "Review launch plan", "status": "In progress"},
+        {"id": 70, "projectId": 84, "assigneeId": 42, "title": "Confirm campaign dates", "status": "Pending"}
+      ]
+    }}
   ],
   "nextCursor": null
 }
 ```
 
 - Numeric IDs are positive legacy employee IDs. Each node includes `id`, `parentId` (ID or null), `name`, `role`, and `department`. Role names are display labels and may differ by department. The directory omits task counts and project ID. For project items, return visible task counts, including zero for employees without a visible assignment. Open includes overdue.
+- Populate `tasks.previews` for each project member so the project page can show assignments under the employee who owns them. Select up to two of the most recently assigned visible open tasks, filling remaining slots from visible completed tasks. Order by assignment time and task ID for ties. Return the exact project and assignee IDs in each item, a nonblank `title`, and the same `status` shown in the Tasks view. Select previews after applying the same permissions as the filtered project task list. Omit `tasks` from contextual ancestors and directory rows. During rollout, the frontend also accepts counts-only responses. The full task list remains available through **View tasks for [employee]**.
 - Return up to 30 unique items in a stable order and up to 90 visible contextual ancestors. Supply the complete parent chain for each returned item. A person included in the current page appears once in `items`, with no duplicate in `ancestors`. Exclude contextual ancestors from the page total. Exclude self-links, cycles, and unused ancestors.
 - Use an opaque exclusive cursor of up to 128 URL-safe characters. Bind it to the authenticated company, actor, scope, and project or employee filter. Return null at the end. Reject an invalid or out-of-scope cursor. Include people with zero tasks and compute all counts after authorization.
 - Advertise `users.team.read` and `projects.team.read` after the corresponding routes and authorization checks are available. The app reads capability strings alongside legacy `permissions` in both sign-in and `/auth/me`. The project capability also enables the scoped assignee chooser below. Regular employees with `users.team.read` can open **My work → Team**. Grant `tasks.assigned-to-me` to accounts that can read their incoming and completed assignments. They can use **To me** and **Completed** without `tasks.assigned-by-me`.
@@ -90,12 +97,13 @@ If a role is vacant, inactive, or ambiguous, record the failure in delivery diag
 - Before emitting an event, recheck the task and effective deadline, recipient's role, scope, and authenticated company. Repeated scheduler runs must create one event per effective deadline revision, stage, recipient, and channel. Completion or cancellation prevents future deliveries. A revised deadline gets its own schedule. Never use a push or email receipt as evidence of in-app visibility or vice versa.
 - The current scan selects timestamp-shaped deadlines and skips tasks with neither project nor assignment API state. Inventory open legacy project tasks during rollout. Apply the company's approved deadline and staffing rules to backfill eligible rows, and record which tasks remain ineligible because a deadline or an employee relationship could not be resolved.
 - Confirm what backend revision serves the staging API and that migrations and `PMS_NOTIFICATIONS_OVERDUE_ENABLED=true` are active there. Supply a timestamped scheduler and feed trace. If push or email is required for supervisors or MD, configure and verify those channels separately. Until then the frontend can display delivered in-app feed records.
+- For the completion workflow in `a9746ec`, the repository's MySQL instructions apply `ops/mysql/001-mobile-task-completion.sql` before `ops/mysql/002-mobile-task-completion-guard.sql` and enable `SCM_MOBILE_TASK_COMPLETION_ENABLED` after both scripts. The trigger reads the completion table, so preserve that order. Include those migration records, the overdue event schema, and any added hierarchy or staffing migrations in the staging evidence. [PMS-backend MySQL instructions](https://github.com/vanwanikhushal4-lang/PMS-backend/blob/a9746ec22ccaa2d04c74dd878d6c759e6c119b22/ops/mysql/README.md)
 
 ## End-to-end acceptance
 
 1. In each of Accounts, Marketing, Sales and an existing development team, use actual test accounts for an MD, a Project Manager, a Team Lead, an assignee, a teammate, and a user in a different team. Add a second company with duplicated display names. Include people with zero assignments.
 2. MD creates a project and selects its Project Manager. The Project Manager opens it and sets the Team Lead. The lead assigns a new task. Verify the same project, assignee and task IDs at every step. MD, manager and lead see the assignment in their project hierarchy. The assignee sees it in My work with receiving rights alone. Each roster shows only the agreed scope. Test hidden colleagues, direct reads by ID, task filters, and direct assignment attempts from the wrong team. Verify that choosing one of two same-named employees records only that employee's ID.
 3. Advance a controlled staging clock across the deadline, 24, 48 and 72 hours. Verify only the assigned employee, Team Lead, Project Manager and MD receive their respective event. Replay the scanner and verify no duplicates. Check a completed task, a canceled task, an extended deadline, an unstaffed project, and a cross-company event link. Record evidence for each channel used.
-4. Confirm paging preserves all scoped team members and per-person counts, including those with zero tasks. Confirm assigned employees can submit for completion and Team Leads can respond, using department-neutral copy.
+4. Confirm paging preserves all scoped team members and per-person counts, including those with zero tasks. Confirm each authorized supervisor sees the newly assigned task title and status under the correct employee in the project, and can open that employee's filtered task list. Confirm assigned employees can submit for completion and Team Leads can respond, using department-neutral copy.
 
 Return the deployed SHA, HTTPS API base, migration record, role/department test matrix, and sanitized roster, task and delivery receipts. Keep test credentials in the approved private channel.

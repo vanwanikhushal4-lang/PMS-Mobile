@@ -7,14 +7,15 @@ export const teamAccess = {
   staffing: 'projects.staffing.manage',
 } as const;
 
-type TaskCounts = { open: number; completed: number; overdue: number };
+type TaskPreview = { id: number; title: string; status: string };
+type AssignedWork = { open: number; completed: number; overdue: number; previews: TaskPreview[] };
 export type TeamMember = {
   id: number;
   parentId: number | null;
   name: string;
   role: string;
   department: string;
-  tasks: TaskCounts | null;
+  tasks: AssignedWork | null;
 };
 type Scope = 'company' | 'managed' | 'team' | 'project';
 export type TeamPage = {
@@ -73,17 +74,33 @@ function invalid(): never {
   throw new AuthError('bad-response');
 }
 
-function person(value: unknown, project: boolean, context: boolean): TeamMember {
+function taskPreviews(value: unknown, projectId: number, assigneeId: number): TaskPreview[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 2) invalid();
+  return value.map((entry) => {
+    const row = asRecord(entry);
+    const id = posInt(row?.id);
+    if (!id || posInt(row?.projectId) !== projectId || posInt(row?.assigneeId) !== assigneeId
+      || !label(row?.title) || !row.title.trim() || !label(row.status) || !row.status.trim()) invalid();
+    return { id, title: row.title.trim(), status: row.status.trim() };
+  });
+}
+
+function person(value: unknown, projectId: number | null, context: boolean): TeamMember {
   const row = asRecord(value);
   const id = posInt(row?.id);
   const parentId = row?.parentId === null ? null : posInt(row?.parentId);
   if (!row || !id || (parentId === null && row.parentId !== null) || parentId === id ||
     !label(row.name) || !row.name.trim() || !label(row.role) || !label(row.department)) invalid();
-  let tasks: TaskCounts | null = null;
-  if (project && !context) {
-    const counts = asRecord(row.tasks);
+  const counts = asRecord(row.tasks);
+  let tasks: AssignedWork | null = null;
+  if (projectId !== null && !context) {
     if (!counts || !count(counts.open) || !count(counts.completed) || !count(counts.overdue) || counts.overdue > counts.open) invalid();
-    tasks = { open: counts.open, completed: counts.completed, overdue: counts.overdue };
+    const previews = taskPreviews(counts.previews, projectId, id);
+    if (previews.length > counts.open + counts.completed) invalid();
+    tasks = { open: counts.open, completed: counts.completed, overdue: counts.overdue, previews };
+  } else if (counts?.previews !== undefined) {
+    invalid();
   }
   return { id, parentId, name: row.name.trim(), role: row.role.trim(), department: row.department.trim(), tasks };
 }
@@ -101,11 +118,16 @@ export function readTeamPage(value: unknown, expected: { projectId: number } | {
       || body.nextCursor === after || body.items.length === 0))) invalid();
 
   const people = new Map<number, { member: TeamMember; context: boolean }>();
+  const tasks = new Set<number>();
   for (const [entries, context] of [[body.ancestors, true], [body.items, false]] as const) {
     for (const raw of entries) {
-      const member = person(raw, project, context);
+      const member = person(raw, project ? expected.projectId : null, context);
       if (people.has(member.id)) invalid();
       people.set(member.id, { member, context });
+      for (const task of member.tasks?.previews ?? []) {
+        if (tasks.has(task.id)) invalid();
+        tasks.add(task.id);
+      }
     }
   }
   const rows: TeamPage['rows'] = [];
