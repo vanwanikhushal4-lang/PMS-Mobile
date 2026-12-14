@@ -1,5 +1,7 @@
 # Project team visibility and overdue escalation
 
+Use this contract for the current project, roster, and overdue delivery changes. The [earlier project task audit](backend-project-task-flow-handoff.md) records the previous routing proposal and isolated test results.
+
 ## Desired flow
 
 Use the same project task workflow for Accounts, Marketing, Sales, and every other department. Each person signs in with their existing employee account. The MD assigns a Project Manager, the Project Manager designates the Team Lead, and the Team Lead assigns project work to an eligible employee in that team. The current Project and My work screens show the reporting chain and authorized assignments. A manager or Team Lead can also perform multiple roles when the company's approved policy permits it.

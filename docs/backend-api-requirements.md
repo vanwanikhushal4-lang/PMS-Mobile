@@ -4,6 +4,8 @@ Updated 18 November 2026. Frontend implementation lives in `mobile/`.
 
 This document tracks the mobile client and Java API contract. The [Java backend setup](../backend/mobile-auth/README.md) describes the isolated test service, schema migrations, and deployment configuration. The planned legacy modules below still need implementation.
 
+Use the [project team and overdue escalation handoff](backend-project-team-visibility-handoff.md) for the current employee scopes, project staffing and assignments, and the day 1–3 reminder recipients.
+
 ## Delivery order and frontend coverage
 
 | Priority | Frontend surface | Backend delivery needed |
