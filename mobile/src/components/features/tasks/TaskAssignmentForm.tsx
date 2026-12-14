@@ -5,7 +5,7 @@ import type { Grant } from '../../../domain/auth/auth.contract';
 import { submissionKey } from '../../../domain/common/parsers';
 import { apiClient as authClient } from '../../../services/api/client';
 import { clock24, taskDay, taskDeadline, type PickerTime } from '../../../domain/projects/project-schedule';
-import { teamAccess } from '../../../domain/projects/team-contract';
+import { employeeChoiceScope } from '../../../domain/projects/team-contract';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { useSession } from '../../../state/session';
 import type { DaywiseDraft, StandaloneTask, TaskAssignee, TaskTransfer } from '../../../domain/tasks/tasks-contract';
@@ -49,7 +49,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   const id = target.kind === 'standalone' ? 0 : target.id;
   const { state, expire } = useSession();
   const projectId = target.kind === 'reassign' ? target.projectId : scope ? undefined : id;
-  const scopedProject = state.kind === 'active' && state.session.identity.capabilities.includes(teamAccess.project) ? projectId : undefined;
+  const choices = employeeChoiceScope(state.kind === 'active' ? state.session.identity : null, projectId !== undefined);
   const [requestKey] = useState(submissionKey);
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
@@ -67,13 +67,13 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   useEffect(() => () => pending.current?.abort(), []);
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
     if (!authClient) return Promise.reject(new AuthError('unavailable'));
-    if (scopedProject !== undefined) {
-      return authClient.projectAssignees(grant, scopedProject, { taskId: create ? undefined : id, query: term || undefined, after }, signal);
+    if (!choices) return Promise.reject(new AuthError('not-found'));
+    if (projectId !== undefined) {
+      return authClient.projectAssignees(grant, projectId, { taskId: create ? undefined : id, query: term || undefined, after }, signal);
     }
-    return main ? authClient.mainTaskAssignees(grant, id, main, term || undefined, signal, after)
-      : scope ? authClient.standaloneAssignees(grant, scope.context, term || undefined, signal, after)
-      : authClient.assignees(grant, id, create, term || undefined, signal, after);
-  }, [after, create, id, main, scope, scopedProject, term]);
+    return scope ? authClient.standaloneAssignees(grant, scope.context, term || undefined, signal, after, choices === 'team')
+      : authClient.assignees(grant, id, false, term || undefined, signal, after, choices === 'team');
+  }, [after, choices, create, id, projectId, scope, term]);
   const { result, reload } = useProtectedRead(read);
 
   function search(value: string) {
@@ -85,7 +85,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   }
 
   async function submit() {
-    if (!authClient || state.kind !== 'active' || !selection || pending.current || picker) return;
+    if (!authClient || state.kind !== 'active' || !choices || !selection || pending.current || picker) return;
     const fields = { module: draft.module.trim(), description: draft.description.trim(), start: draft.start.trim(), due: draft.due.trim(),
       candidate: selection.person.key };
     const dueDay = taskDay(fields.due);
@@ -109,7 +109,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
     }
     if (!create && !selection.revision) return;
     if (target.kind === 'reassign' && target.stage && selection.revision) {
-      target.stage({ id, projectId: scopedProject, revision: selection.revision, candidate: selection.person.key, person: selection.person.name });
+      target.stage({ id, projectId, revision: selection.revision, candidate: selection.person.key, person: selection.person.name });
       return;
     }
     const { grant } = state;
@@ -124,7 +124,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
         taskId = main ? await authClient.createMainTask(grant, id, { ...fields, ...main, remark: remark.trim(), requestKey }, request.signal)
           : await authClient.createTask(grant, scope ?? id, { ...daywise, requestKey }, request.signal);
       } else if (selection.revision) {
-        await authClient.reassignTask(grant, id, selection.revision, selection.person.key, request.signal, scopedProject);
+        await authClient.reassignTask(grant, id, selection.revision, selection.person.key, request.signal, projectId);
       }
       if (!request.signal.aborted) onDone?.(taskId);
     } catch (failure) {
@@ -230,6 +230,8 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
 export function TaskReassignment({ id, projectId, onDone }: { id: number; projectId?: number; onDone: () => void }) {
   const styles = useStyles();
   const [open, setOpen] = useState(false);
+  const { state } = useSession();
+  if (!employeeChoiceScope(state.kind === 'active' ? state.session.identity : null, projectId !== undefined)) return null;
   return open ? <Phase shift={14}>
     <Text accessibilityRole="header" style={styles.name}>Reassign task</Text>
     <TaskAssignmentForm target={{ kind: 'reassign', id, projectId }} cancel={() => setOpen(false)} onDone={() => { setOpen(false); onDone(); }} />

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { create as createAxios } from 'axios';
 import { resolveApiConfig } from '../src/config/env.ts';
-import { readTeamPage } from '../src/domain/projects/team-contract.ts';
+import { employeeChoiceScope, readTeamPage } from '../src/domain/projects/team-contract.ts';
 import { workQueues } from '../src/domain/tasks/work-queues.ts';
 import { createApiClient } from '../src/services/api/client.ts';
 
@@ -80,6 +80,63 @@ test('only the MD view can accept a company directory response', async () => {
   for (scope of ['managed', 'team']) {
     assert.equal((await api.team(grant, { isMd: false }, 'next')).rows.at(-1).member.id, 42);
   }
+});
+
+test('project pickers require project scope and only the MD can use legacy company choices', () => {
+  for (const role of ['MD', 'Admin', 'Project Manager', 'Team Lead', 'User']) {
+    assert.equal(employeeChoiceScope({ role, capabilities: ['tasks.create'] }, true), null);
+    assert.equal(employeeChoiceScope({ role, capabilities: [] }), role === 'MD' ? 'company' : null);
+    assert.equal(employeeChoiceScope({ role, capabilities: ['users.team.read'] }), 'team');
+    assert.equal(employeeChoiceScope({ role, capabilities: ['projects.team.read'] }, true), 'project');
+  }
+});
+
+test('standalone task and document choosers reject company-wide and mismatched employee results', async () => {
+  const context = { customer: 'Acme', suite: 'Service', tool: 'PMS' };
+  const team = { scope: 'team', nextCursor: null, items: [{ id: 42, name: 'Casey' }] };
+  let rosterScope = 'team';
+  let kickoffProject = 84;
+  const api = client((url, request) => {
+    switch (url.pathname) {
+      case '/api/mobile/projects/84': return { data: { id: 84, projectName: 'Acme' } };
+      case '/api/mobile/documents/understandings/50': return { data: {} };
+      case '/api/mobile/tasks/assign-options': {
+        assert.equal(url.searchParams.get('scope'), 'team');
+        const purpose = url.searchParams.get('purpose');
+        if (purpose) {
+          assert.equal(url.searchParams.get('projectId'), '84');
+          assert.equal(url.searchParams.get('recordId'), purpose === 'kickoff' ? '50' : null);
+          return { data: { ...team, scope: rosterScope, purpose, projectId: kickoffProject,
+            ...(purpose === 'kickoff' ? { recordId: 50 } : {}) } };
+        }
+        if (url.searchParams.has('taskId')) {
+          assert.equal(url.searchParams.get('taskId'), '71');
+          return { data: { ...team, scope: rosterScope, taskId: 71, revision: '7' } };
+        }
+        assert.equal(url.searchParams.get('customer'), 'Acme');
+        assert.equal(url.searchParams.get('productSuit'), 'Service');
+        assert.equal(url.searchParams.get('productTool'), 'PMS');
+        return { data: { ...team, scope: rosterScope } };
+      }
+      case '/api/mobile/tasks/71/reassign':
+        assert.deepEqual(JSON.parse(request.data), { assigneeId: '42', revision: '7' });
+        return { data: {} };
+      default: throw new Error('Unexpected route ' + url.pathname);
+    }
+  });
+  const loadStandalone = () => api.standaloneAssignees(grant, context, undefined, undefined, undefined, true);
+  const loadDocument = () => api.documentOptions(grant, 84, 'requirement', { teamChoices: true });
+  const loadKickoff = () => api.kickoffOptions(grant, { id: 84, recordId: 50, teamChoices: true });
+  assert.equal((await loadStandalone()).items[0].key, '42');
+  assert.equal((await loadDocument()).leads[0].id, 42);
+  assert.equal((await loadKickoff()).roster.heads.choices[0].id, 42);
+  const choices = await api.assignees(grant, 71, false, undefined, undefined, undefined, true);
+  await api.reassignTask(grant, 71, choices.revision, choices.items[0].key);
+  kickoffProject = 85;
+  await assert.rejects(loadKickoff(), { code: 'bad-response' });
+  rosterScope = 'company';
+  kickoffProject = 84;
+  for (const load of [loadStandalone, loadDocument, loadKickoff]) await assert.rejects(load(), { code: 'bad-response' });
 });
 
 test('employees can open their own work and team when auth also returns legacy permissions', async () => {

@@ -49,8 +49,8 @@ export function ProjectTasks({ id, projectName, view, shift, onProjectChanged, a
   const { state } = useSession();
   const reduced = useReducedMotion();
   const usesProjectScope = state.kind === 'active' && state.session.identity.capabilities.includes(teamAccess.project);
-  const canCreate = state.kind === 'active' && (canAssignTasks ?? (!usesProjectScope && state.session.identity.capabilities.includes('tasks.create')));
-  const canBatch = state.kind === 'active' && (canAssignTasks ?? !usesProjectScope) && state.session.identity.capabilities.includes('tasks.create-batch');
+  const canCreate = usesProjectScope && canAssignTasks === true;
+  const canBatch = state.kind === 'active' && canCreate && state.session.identity.capabilities.includes('tasks.create-batch');
   const [creating, setCreating] = useState<'single' | 'batch' | null>(null);
   const [input, setInput] = useState('');
   const [term, setTerm] = useState('');

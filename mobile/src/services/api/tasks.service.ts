@@ -20,6 +20,12 @@ type ProjectDeps = {
   }>;
 };
 
+type AssigneeScope = { kind: 'project'; projectId: number; taskId?: number }
+  | { kind: 'team'; taskId: number }
+  | { kind: 'team'; context: TaskContext };
+
+type AssigneeFilters = { query?: string; after?: string };
+
 function taskId(row: Record<string, unknown>) {
   return posInt(row.id) ?? posInt(row.srNo) ?? posInt(row.taskId);
 }
@@ -172,9 +178,42 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
     };
   }
 
+  function validTaskRevision(revision: string) {
+    return /^[1-9]\d{0,18}$/.test(revision);
+  }
+
+  async function readScopedAssignees(grant: Grant, scope: AssigneeScope, { query, after }: AssigneeFilters, signal?: AbortSignal): Promise<TaskAssignees> {
+    const projectId = scope.kind === 'project' ? scope.projectId : undefined;
+    const taskId = 'taskId' in scope ? scope.taskId : undefined;
+    const context = 'context' in scope ? scope.context : null;
+    const data = await readOptionPayload(http, ENDPOINTS.tasks.assignOptions, {
+      query: { scope: scope.kind, projectId, taskId, q: query, after,
+        customer: context?.customer, productSuit: context?.suite, productTool: context?.tool }, signal, token: grant.sessionToken,
+    });
+    const body = asRecord(data);
+    if (body?.scope !== scope.kind || !Array.isArray(body.items) || body.items.length > 30
+      || (projectId === undefined ? body.projectId != null : posInt(body.projectId) !== projectId)
+      || (taskId === undefined ? body.taskId != null : posInt(body.taskId) !== taskId)) throw new AuthError('bad-response');
+    const next = body.nextCursor;
+    const hasMore = next !== null;
+    if (next === undefined || !isCatalogCursor(next, hasMore, after) || (hasMore && body.items.length === 0)) throw new AuthError('bad-response');
+    const revision = taskId === undefined ? null : str(body.revision);
+    if (revision !== null && !validTaskRevision(revision)) throw new AuthError('bad-response');
+    const seen = new Set<number>();
+    const items = body.items.map((entry): TaskAssignee => {
+      const row = asRecord(entry);
+      const id = posInt(row?.id);
+      const name = typeof row?.name === 'string' ? row.name.trim() : '';
+      if (!id || !name || seen.has(id)) throw new AuthError('bad-response');
+      seen.add(id);
+      return { key: String(id), name, role: str(row?.role), lead: str(row?.teamLead), manager: str(row?.manager) };
+    });
+    return { id: taskId ?? projectId ?? null, context, revision, items, hasMore, ...(next === null ? {} : { next }) };
+  }
+
   function reassignBody({ candidate, revision, projectId }: TaskTransfer) {
-    if (projectId === undefined) return { assignedTo: assigneeCache.get(candidate)?.name ?? candidate };
-    if (!posInt(candidate) || !/^[1-9]\d{0,18}$/.test(revision)) throw new AuthError('bad-response');
+    if (projectId === undefined && revision === 'mobile-api-reassign') return { assignedTo: assigneeCache.get(candidate)?.name ?? candidate };
+    if (!posInt(candidate) || !validTaskRevision(revision)) throw new AuthError('bad-response');
     return { assigneeId: candidate, revision };
   }
 
@@ -277,39 +316,18 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       return pageTasks(rows, undefined, before);
     },
 
-    async assignees(grant: Grant, id: number, project: boolean, query?: string, signal?: AbortSignal, after?: string): Promise<TaskAssignees> {
+    async assignees(grant: Grant, id: number, project: boolean, query?: string, signal?: AbortSignal, after?: string, scoped = false): Promise<TaskAssignees> {
+      if (scoped) return readScopedAssignees(grant, { kind: 'team', taskId: id }, { query, after }, signal);
       const result = await readAssignOptions(grant, query, signal, after, project ? null : 'mobile-api-reassign', project ? id : undefined);
       return { id, ...result, context: null };
     },
 
     async projectAssignees(grant: Grant, projectId: number, options: { taskId?: number; query?: string; after?: string }, signal?: AbortSignal): Promise<TaskAssignees> {
-      const { taskId: reassignedTask, query, after } = options;
-      const data = await readOptionPayload(http, ENDPOINTS.tasks.assignOptions, {
-        query: { scope: 'project', projectId, taskId: reassignedTask, q: query, after }, signal, token: grant.sessionToken,
-      });
-      const body = asRecord(data);
-      if (body?.scope !== 'project' || posInt(body.projectId) !== projectId || !Array.isArray(body.items) || body.items.length > 30
-        || (reassignedTask === undefined ? body.taskId != null : posInt(body.taskId) !== reassignedTask)) {
-        throw new AuthError('bad-response');
-      }
-      const next = body.nextCursor;
-      const hasMore = next !== null;
-      if (!isCatalogCursor(next, hasMore, after) || next === undefined || (hasMore && body.items.length === 0)) throw new AuthError('bad-response');
-      const revision = reassignedTask === undefined ? null : str(body.revision);
-      if (revision !== null && !/^[1-9]\d{0,18}$/.test(revision)) throw new AuthError('bad-response');
-      const seen = new Set<number>();
-      const items = body.items.map((entry): TaskAssignee => {
-        const row = asRecord(entry);
-        const id = posInt(row?.id);
-        const name = typeof row?.name === 'string' ? row.name.trim() : '';
-        if (!id || !name || seen.has(id)) throw new AuthError('bad-response');
-        seen.add(id);
-        return { key: String(id), name, role: str(row?.role), lead: str(row?.teamLead), manager: str(row?.manager) };
-      });
-      return { id: reassignedTask ?? projectId, context: null, revision, items, hasMore, ...(next === null ? {} : { next }) };
+      return readScopedAssignees(grant, { kind: 'project', projectId, taskId: options.taskId }, options, signal);
     },
 
-    async standaloneAssignees(grant: Grant, context: TaskContext, query?: string, signal?: AbortSignal, after?: string): Promise<TaskAssignees> {
+    async standaloneAssignees(grant: Grant, context: TaskContext, query?: string, signal?: AbortSignal, after?: string, scoped = false): Promise<TaskAssignees> {
+      if (scoped) return readScopedAssignees(grant, { kind: 'team', context }, { query, after }, signal);
       const result = await readAssignOptions(grant, query, signal, after, null);
       return { id: null, ...result, context };
     },
@@ -338,7 +356,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
     },
 
     async createTask(grant: Grant, target: number | StandaloneTask, draft: TaskDraft, signal?: AbortSignal): Promise<number> {
-      const employeeId = typeof target === 'number' ? posInt(draft.candidate) : null;
+      const employeeId = posInt(draft.candidate);
       const person = employeeId === null ? assigneeCache.get(draft.candidate) : undefined;
       let customer = '';
       let productSuit = '';
@@ -362,6 +380,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       }
       const payload = {
         ...(typeof target === 'number' ? { projectId: target, assigneeId: draft.candidate, title: draft.module, dueAt: draft.dueAt } : {}),
+        ...(typeof target !== 'number' && employeeId !== null ? { assigneeId: draft.candidate } : {}),
         customer,
         productSuit,
         productTool,

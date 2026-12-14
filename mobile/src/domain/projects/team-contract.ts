@@ -1,3 +1,5 @@
+import type { Identity } from '../auth/auth.contract.ts';
+import { isManagingDirector } from '../auth/capabilities.ts';
 import { asRecord, posInt } from '../common/parsers.ts';
 import { AuthError } from '../errors.ts';
 
@@ -6,6 +8,13 @@ export const teamAccess = {
   project: 'projects.team.read',
   staffing: 'projects.staffing.manage',
 } as const;
+
+export function employeeChoiceScope(identity: Pick<Identity, 'role' | 'capabilities'> | null, projectAssignment = false) {
+  if (!identity) return null;
+  if (projectAssignment) return identity.capabilities.includes(teamAccess.project) ? 'project' : null;
+  if (identity.capabilities.includes(teamAccess.directory)) return 'team';
+  return isManagingDirector(identity.role) ? 'company' : null;
+}
 
 type TaskPreview = { id: number; title: string; status: string };
 type AssignedWork = { open: number; completed: number; overdue: number; previews: TaskPreview[] };

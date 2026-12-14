@@ -8,7 +8,7 @@ import { useProtectedRead } from '../../state/useProtectedRead';
 import { canOpenSpecialist } from '../../domain/future/specialist-contract';
 import { isManagingDirector } from '../../domain/projects/md-home';
 import { taskDueLabel } from '../../domain/projects/project-schedule';
-import { teamAccess } from '../../domain/projects/team-contract';
+import { employeeChoiceScope, teamAccess } from '../../domain/projects/team-contract';
 import { TeamRoster } from '../../components/features/projects/TeamRoster';
 import { canReadDirectReports } from '../../domain/tasks/tasks-contract';
 import { taskActivityRead } from '../../domain/tasks/task-register';
@@ -49,7 +49,7 @@ export default function AssignedTasksScreen() {
   const [reviewing, setReviewing] = useState(false);
   const queue = queues.includes(view.queue) ? view.queue : queues[0];
   const task = queue === view.queue ? view.task : null;
-  const canCreate = capabilities.includes('tasks.create-standalone');
+  const canCreate = state.kind === 'active' && capabilities.includes('tasks.create-standalone') && employeeChoiceScope(state.session.identity) !== null;
   const canReadActivity = capabilities.includes(taskActivityRead);
   const canReadSpecialist = canOpenSpecialist(capabilities);
   const canReview = capabilities.includes('tasks.completion.review');
@@ -142,6 +142,8 @@ function TaskQueue({ queue, initialTask }: {
 }) {
   const styles = useStyles();
   const type = useTypography();
+  const { state } = useSession();
+  const viewer = state.kind === 'active' ? state.session.identity : null;
   const incoming = queue === 'To me';
   const completed = queue === 'Completed';
   const outbound = queue === 'By me';
@@ -157,6 +159,8 @@ function TaskQueue({ queue, initialTask }: {
   }, [before, completed, incoming]);
   const { result, reload } = useProtectedRead(read);
   const next = result.kind === 'ready' ? result.data.next : null;
+  const reassignable = result.kind === 'ready' ? result.data.items.filter((item) =>
+    item.reassignable && employeeChoiceScope(viewer, item.project !== undefined) !== null) : [];
 
   return <>
     {confirmation ? <Phase><Text accessibilityLiveRegion="polite" style={styles.success}>{confirmation}</Text></Phase> : null}
@@ -165,14 +169,14 @@ function TaskQueue({ queue, initialTask }: {
       <FormMessage message={result.code === 'forbidden' ? 'Your account doesn’t have access to this queue.' : 'Couldn’t load assigned tasks.'} />
       {result.code === 'forbidden' ? null : <TextAction label="Try again" onPress={reload} />}
     </> : null}
-    {batch ? <BulkTaskAssignments items={result.kind === 'ready' ? result.data.items : []}
+    {batch ? <BulkTaskAssignments items={reassignable}
       onStale={reload} cancel={() => setBatch(false)} onDone={(count) => {
         setConfirmation(count + ' tasks reassigned');
         setBatch(false);
         reload();
       }} /> : null}
     {result.kind === 'ready' ? <Phase key={`${queue}-${before ?? 'first'}`}>
-      {outbound && !batch && result.data.items.some((item) => item.reassignable) ? <Action label="Reassign several tasks"
+      {outbound && !batch && reassignable.length >= 2 ? <Action label="Reassign several tasks"
         secondary testID="open-bulk-reassign" onPress={() => { setConfirmation(''); setBatch(true); }} /> : null}
       {!batch && (result.data.items.length ? <View style={styles.queue}>
         {result.data.items.map((task) => {
