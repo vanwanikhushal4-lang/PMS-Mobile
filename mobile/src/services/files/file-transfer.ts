@@ -229,7 +229,7 @@ export async function scheduleKickoff(
   _agenda: DocumentPickerAsset | null,
   _plan: DocumentPickerAsset | null,
   signal: AbortSignal,
-  refs?: { purchaseOrder: string; understanding: string },
+  refs?: { purchaseOrder: string; understanding: string; useEmployeeIds?: boolean },
 ) {
   if (!apiClient) throw new AuthError('unavailable');
   return apiClient.scheduleKickoffJson(
@@ -238,6 +238,7 @@ export async function scheduleKickoff(
     refs?.purchaseOrder ?? `PO-${draft.recordId}`,
     refs?.understanding ?? `UD-${draft.recordId}`,
     signal,
+    refs?.useEmployeeIds,
   );
 }
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { create as createAxios } from 'axios';
 import { resolveApiConfig } from '../src/config/env.ts';
-import { employeeChoiceScope, readTeamPage } from '../src/domain/projects/team-contract.ts';
+import { employeeChoiceScope, readProjectStaffing, readTeamPage } from '../src/domain/projects/team-contract.ts';
 import { workQueues } from '../src/domain/tasks/work-queues.ts';
 import { createApiClient } from '../src/services/api/client.ts';
 
@@ -100,14 +100,23 @@ test('standalone task and document choosers reject company-wide and mismatched e
     switch (url.pathname) {
       case '/api/mobile/projects/84': return { data: { id: 84, projectName: 'Acme' } };
       case '/api/mobile/documents/understandings/50': return { data: {} };
+      case '/api/mobile/documents/kickoffs/people-options':
+        assert.equal(url.searchParams.get('q'), 'Casey');
+        return { data: { scope: rosterScope, items: team.items } };
+      case '/api/mobile/documents/kickoffs': {
+        const body = JSON.parse(request.data);
+        assert.equal(body.projectHead, '42');
+        assert.equal(body.personInMeeting, '42, 43, 44');
+        return { status: 201, data: { id: 99 } };
+      }
       case '/api/mobile/tasks/assign-options': {
         assert.equal(url.searchParams.get('scope'), 'team');
         const purpose = url.searchParams.get('purpose');
         if (purpose) {
           assert.equal(url.searchParams.get('projectId'), '84');
-          assert.equal(url.searchParams.get('recordId'), purpose === 'kickoff' ? '50' : null);
-          return { data: { ...team, scope: rosterScope, purpose, projectId: kickoffProject,
-            ...(purpose === 'kickoff' ? { recordId: 50 } : {}) } };
+          assert.equal(purpose, 'requirement');
+          assert.equal(url.searchParams.get('recordId'), null);
+          return { data: { ...team, scope: rosterScope, purpose, projectId: kickoffProject } };
         }
         if (url.searchParams.has('taskId')) {
           assert.equal(url.searchParams.get('taskId'), '71');
@@ -126,17 +135,23 @@ test('standalone task and document choosers reject company-wide and mismatched e
   });
   const loadStandalone = () => api.standaloneAssignees(grant, context, undefined, undefined, undefined, true);
   const loadDocument = () => api.documentOptions(grant, 84, 'requirement', { teamChoices: true });
-  const loadKickoff = () => api.kickoffOptions(grant, { id: 84, recordId: 50, teamChoices: true });
+  const loadKickoff = (isMd = false) => api.kickoffOptions(grant, { id: 84, recordId: 50, teamChoices: true, isMd }, 'Casey');
   assert.equal((await loadStandalone()).items[0].key, '42');
   assert.equal((await loadDocument()).leads[0].id, 42);
   assert.equal((await loadKickoff()).roster.heads.choices[0].id, 42);
+  assert.equal(await api.scheduleKickoffJson(grant, { id: 84, recordId: 50, time: '2026-12-20T12:30',
+    heads: [42], sales: [43], managers: [44], mode: 'Physical Mode', rooms: ['Conference'], requestKey: 'kickoff-qa',
+  }, 'PO-84', 'UD-50', undefined, true), 99);
   const choices = await api.assignees(grant, 71, false, undefined, undefined, undefined, true);
   await api.reassignTask(grant, 71, choices.revision, choices.items[0].key);
   kickoffProject = 85;
-  await assert.rejects(loadKickoff(), { code: 'bad-response' });
+  await assert.rejects(loadDocument(), { code: 'bad-response' });
+  rosterScope = 'managed';
+  assert.equal((await loadKickoff()).roster.heads.choices[0].id, 42);
   rosterScope = 'company';
   kickoffProject = 84;
   for (const load of [loadStandalone, loadDocument, loadKickoff]) await assert.rejects(load(), { code: 'bad-response' });
+  assert.equal((await loadKickoff(true)).roster.heads.choices[0].id, 42);
 });
 
 test('employees can open their own work and team when auth also returns legacy permissions', async () => {
@@ -150,6 +165,37 @@ test('employees can open their own work and team when auth also returns legacy p
     assert.deepEqual(workQueues(session.identity.capabilities, session.identity.capabilities.includes('users.team.read')), ['To me', 'Completed', 'Team']);
   }
   assert.deepEqual(workQueues(['tasks.assigned-by-me'], true), ['To me', 'By me', 'Completed', 'Dates', 'Team']);
+});
+
+test('backend hierarchy grants open the Projects tab and allow the MD to enter project staffing', async () => {
+  for (const role of ['User', 'Team Lead', 'MD']) {
+    const api = client(() => ({ data: {
+      username: '42', companyCode: 'fixture', role,
+      permissions: ['projects.team.read', ...(role === 'MD' ? ['projects.staffing.manage'] : [])],
+    } }));
+    const { identity } = await api.session(grant);
+    assert.ok(identity.capabilities.includes('projects.read'));
+    assert.equal(identity.capabilities.includes('projects.create'), role === 'MD');
+  }
+});
+
+test('the shipped backend staffing contract uses numeric revisions and permits legacy projects without managers', async () => {
+  const vacant = { projectManager: null, teamLead: null, revision: 1, canSetTeamLead: false, canAssignTasks: false };
+  const saved = { ...vacant, projectManager: { id: 17, name: 'Manager', department: 'Marketing' },
+    teamLead: { id: 21, name: 'Lead', department: 'Marketing' }, revision: 2, canSetTeamLead: true };
+  const api = client((url, request) => {
+    if (url.pathname === '/api/mobile/projects/84') {
+      return { data: { success: true, data: { id: 84, projectName: 'Campaign', staffing: vacant } } };
+    }
+    assert.equal(url.pathname, '/api/mobile/projects/84/staffing');
+    assert.deepEqual(JSON.parse(request.data), { teamLeadId: '21', revision: 1 });
+    return { data: { id: 84, staffing: saved } };
+  });
+  assert.deepEqual((await api.project(grant, 84)).staffing, vacant);
+  assert.deepEqual(await api.setTeamLead(grant, 84, 21, 1, 'staff-retry'), saved);
+  for (const revision of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => readProjectStaffing({ ...vacant, revision }), { code: 'bad-response' });
+  }
 });
 
 test('project employee drill-down rejects unfiltered and unrelated task payloads', async () => {

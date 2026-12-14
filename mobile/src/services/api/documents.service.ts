@@ -150,14 +150,19 @@ export function createDocumentsService(http: HttpClient, deps: DocumentProjectDe
   }
 
   async function readDocumentEmployeeOptions(grant: Grant, query?: string, signal?: AbortSignal,
-    scope?: { projectId: number; purpose: DocumentReviewScope | 'kickoff'; recordId?: number }) {
-    const data = await readOptionPayload(http, ENDPOINTS.tasks.assignOptions, {
-      query: { q: query || undefined, ...(scope ? { scope: 'team', ...scope } : {}) }, signal, token: grant.sessionToken,
+    scope?: { projectId: number; purpose: DocumentReviewScope; recordId?: number } | { kickoff: true; isMd: boolean }) {
+    const kickoff = scope && 'kickoff' in scope ? scope : null;
+    const document = scope && 'projectId' in scope ? scope : null;
+    const data = await readOptionPayload(http, kickoff ? ENDPOINTS.documents.kickoffPeopleOptions : ENDPOINTS.tasks.assignOptions, {
+      query: { q: query || undefined, ...(document ? { scope: 'team', ...document } : {}) }, signal, token: grant.sessionToken,
     });
     const body = asRecord(data);
-    if (scope && (body?.scope !== 'team' || posInt(body.projectId) !== scope.projectId || body.purpose !== scope.purpose
-      || (scope.recordId === undefined ? body.recordId != null : posInt(body.recordId) !== scope.recordId))) throw new AuthError('bad-response');
-    const rows = body?.assignees ?? body?.users ?? body?.items ?? body?.options ?? body?.data ?? data;
+    if (document && (body?.scope !== 'team' || posInt(body.projectId) !== document.projectId || body.purpose !== document.purpose
+      || (document.recordId === undefined ? body.recordId != null : posInt(body.recordId) !== document.recordId))) throw new AuthError('bad-response');
+    if (kickoff && !(body?.scope === 'team' || body?.scope === 'managed' || (body?.scope === 'company' && kickoff.isMd))) {
+      throw new AuthError('bad-response');
+    }
+    const rows = scope ? body?.items : body?.assignees ?? body?.users ?? body?.items ?? body?.options ?? body?.data ?? data;
     if (!Array.isArray(rows)) throw new AuthError('bad-response');
     if (signal?.aborted) return [];
     if (rosterSession !== grant.sessionToken) {
@@ -170,9 +175,14 @@ export function createDocumentsService(http: HttpClient, deps: DocumentProjectDe
     for (const entry of rows) {
       const row = asRecord(entry);
       const name = typeof entry === 'string' ? entry.trim() : firstStr(row ?? {}, ['name', 'fullname', 'fullName', 'label', 'username']);
-      if (!name) continue;
       const numericId = posInt(row?.id);
-      if (scope && (numericId === null || choices.has(numericId))) throw new AuthError('bad-response');
+      if (scope) {
+        if (!name || numericId === null || choices.has(numericId)) throw new AuthError('bad-response');
+        kickoffRosterCache.set(numericId, name);
+        choices.set(numericId, { id: numericId, name });
+        continue;
+      }
+      if (!name) continue;
       const key = firstStr(row ?? {}, ['id', 'employeeId', 'username', 'key'], name);
       let id = kickoffRosterIds.get(key);
       if (id === undefined) {
@@ -423,12 +433,12 @@ export function createDocumentsService(http: HttpClient, deps: DocumentProjectDe
       return { items: page, next: items.length > 30 ? page.at(-1)!.id : null };
     },
 
-    async kickoffOptions(grant: Grant, target: { id: number; recordId: number; teamChoices?: boolean }, query?: string, signal?: AbortSignal): Promise<KickoffOptions> {
+    async kickoffOptions(grant: Grant, target: { id: number; recordId: number; teamChoices?: boolean; isMd?: boolean }, query?: string, signal?: AbortSignal): Promise<KickoffOptions> {
       const [udRes, roster] = await Promise.all([
         http.request(ENDPOINTS.documents.understandingDetail(target.recordId), { method: 'GET', signal, token: grant.sessionToken })
           .catch(() => ({ status: 404, headers: {}, data: {} })),
         readDocumentEmployeeOptions(grant, query, signal,
-          target.teamChoices ? { projectId: target.id, purpose: 'kickoff', recordId: target.recordId } : undefined),
+          target.teamChoices ? { kickoff: true, isMd: target.isMd === true } : undefined),
       ]);
       const ud = asRecord(asRecord(udRes.data)?.document ?? asRecord(udRes.data)?.item ?? udRes.data) ?? {};
       return {
@@ -446,17 +456,19 @@ export function createDocumentsService(http: HttpClient, deps: DocumentProjectDe
       };
     },
 
-    async scheduleKickoffJson(grant: Grant, draft: KickoffDraft, poNumber: string, udNumber: string, signal?: AbortSignal): Promise<number> {
-      const nameList = (ids: readonly number[]) => ids.map((id) => kickoffRosterCache.get(id) ?? String(id)).join(', ');
+    async scheduleKickoffJson(grant: Grant, draft: KickoffDraft, poNumber: string, udNumber: string, signal?: AbortSignal,
+      useEmployeeIds = false): Promise<number> {
+      const participantList = (ids: readonly number[]) => ids.map((id) =>
+        useEmployeeIds ? String(id) : kickoffRosterCache.get(id) ?? String(id)).join(', ');
       const body = {
-        projectHead: nameList(draft.heads.slice(0, 1)) || '',
-        salesManager: nameList(draft.sales.slice(0, 1)) || '',
-        productionManager: nameList(draft.managers.slice(0, 1)) || '',
+        projectHead: participantList(draft.heads.slice(0, 1)),
+        salesManager: participantList(draft.sales.slice(0, 1)),
+        productionManager: participantList(draft.managers.slice(0, 1)),
         date: draft.time.replace('T', ' '),
         typesMeeting: draft.mode === 'Virtual Mode' ? 'Online' : 'Offline',
         typesOfRooms: draft.mode === 'Physical Mode' ? (draft.rooms.join(', ') || 'Conference') : 'Conference',
         roomCapacity: '10',
-        personInMeeting: [...draft.heads, ...draft.sales, ...draft.managers].map((id) => kickoffRosterCache.get(id) ?? String(id)).join(', '),
+        personInMeeting: participantList([...draft.heads, ...draft.sales, ...draft.managers]),
         poNumber,
         udNumber,
         generatedLink: draft.mode === 'Virtual Mode' ? draft.connection : '',

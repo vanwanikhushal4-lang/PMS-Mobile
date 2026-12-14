@@ -50,9 +50,10 @@ export function createApiClient(
       if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
       return readStaffingOptions(data, role, query.after);
     },
-    async setTeamLead(grant: Grant, id: number, teamLeadId: number, revision: string, requestKey: string, signal?: AbortSignal) {
+    async setTeamLead(grant: Grant, id: number, teamLeadId: number, revision: string | number, requestKey: string, signal?: AbortSignal) {
       const { status, data } = await http.request(ENDPOINTS.projects.staffing(id), {
-        method: 'PATCH', body: { teamLeadId, revision }, idempotencyKey: requestKey, token: grant.sessionToken, signal,
+        method: 'PATCH', body: { teamLeadId: typeof revision === 'number' ? String(teamLeadId) : teamLeadId, revision },
+        idempotencyKey: requestKey, token: grant.sessionToken, signal,
       });
       if (status === 404) throw new AuthError('not-found');
       if (status === 409) throw new AuthError('project-staffing-conflict');

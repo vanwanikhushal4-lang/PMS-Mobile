@@ -62,6 +62,7 @@ export const ENDPOINTS = {
     understandingFiles: (id: number) => `documents/understandings/${id}/files`,
     understandingFileSlot: (id: number, slot: string) => `documents/understandings/${id}/files/${slot}`,
     kickoffs: 'documents/kickoffs',
+    kickoffPeopleOptions: 'documents/kickoffs/people-options',
   },
 
   tickets: {
