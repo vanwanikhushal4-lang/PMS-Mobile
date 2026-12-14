@@ -23,9 +23,12 @@ export function TaskCompletionPanel({ id, onChanged }: { id: number; onChanged?:
   const [feedback, setFeedback] = useState('');
   const [retryKey, setRetryKey] = useState<string | null>(null);
   const read = useCallback((grant: Grant, signal: AbortSignal) =>
-    apiClient?.task(grant, id, signal).then((task) => task.completion) ?? Promise.reject(new AuthError('unavailable')), [id]);
+    apiClient?.task(grant, id, signal) ?? Promise.reject(new AuthError('unavailable')), [id]);
   const { result, lastReady, reload } = useProtectedRead(read);
-  const completion = result.kind === 'ready' ? result.data : result.kind === 'loading' ? lastReady : null;
+  const task = result.kind === 'ready' ? result.data : result.kind === 'loading' ? lastReady : null;
+  const completion = task?.completion;
+  const recordedStatus = task && !completion ? task.status : null;
+  const closed = recordedStatus !== null && /^(completed|closed)$/i.test(recordedStatus.trim());
   const editable = result.kind === 'ready' && !!completion;
   const active = editable && confirmation?.revision === completion.revision ? confirmation : null;
   const canSubmit = editable && completion.canSubmit;
@@ -70,12 +73,16 @@ export function TaskCompletionPanel({ id, onChanged }: { id: number; onChanged?:
     <Text accessibilityRole="header" style={styles.title}>Completion</Text>
     {feedback ? <Text accessibilityLiveRegion="polite" style={styles.success}>{feedback}</Text> : null}
     {operation.message ? <FormMessage message={operation.message} /> : null}
-    {result.kind === 'loading' && !completion ? <Text style={type.caption}>Loading completion status…</Text> : null}
+    {result.kind === 'loading' && !task ? <Text style={type.caption}>Loading completion status…</Text> : null}
     {result.kind === 'error' ? <>
       <FormMessage message={result.code === 'forbidden' ? 'Completion details are unavailable to your account.' : 'Couldn’t load completion details.'} />
       {result.code !== 'forbidden' ? <TextAction label="Try again" onPress={reload} /> : null}
     </> : null}
-    {result.kind === 'ready' && !completion ? <Text style={type.caption}>Completion approvals are unavailable on this server for this task.</Text> : null}
+    {recordedStatus ? <>
+      <Text style={closed ? styles.success : styles.status} accessibilityLiveRegion="polite">{recordedStatus}</Text>
+      {!closed && result.kind === 'ready' ?
+        <Text style={type.caption}>Approval actions are unavailable for this task.</Text> : null}
+    </> : null}
     {completion ? <CompletionTimeline completion={completion} /> : null}
     {active ? <Phase key={active.action} shift={10}>
       {active.action === 'return' ? <Field label="Changes needed" value={note} onChangeText={setNote}

@@ -50,7 +50,7 @@ export default function AssignedTasksScreen() {
   const canCreate = capabilities.includes('tasks.create-standalone');
   const canReadActivity = capabilities.includes(taskActivityRead);
   const canReadSpecialist = canOpenSpecialist(capabilities);
-  const canReview = showTeam || capabilities.includes('tasks.completion.review');
+  const canReview = capabilities.includes('tasks.completion.review');
 
   if (reviewing && canReview) return <Screen workspace keyboard>
     <WorkspaceHeading title="Completion reviews" />
