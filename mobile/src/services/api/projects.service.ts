@@ -3,6 +3,7 @@ import type { Grant } from '../../domain/auth/auth.contract.ts';
 import { asList, asRecord, firstStr, posInt } from '../../domain/common/parsers.ts';
 import { AuthError } from '../../domain/errors.ts';
 import type { Project, ProjectDraft, ProjectPage, ProjectProgress } from '../../domain/projects/projects-contract.ts';
+import { readProjectStaffing } from '../../domain/projects/team-contract.ts';
 import type { TaskContext } from '../../domain/tasks/tasks-contract.ts';
 import type { HttpClient } from './axios-client.ts';
 import { readOptionPayload } from './option-reader.ts';
@@ -58,6 +59,7 @@ export function createMastersAndProjectsService(http: HttpClient) {
       reference: firstStr(row, ['reference', 'projectCode', 'code']),
       favorite,
       progress: readProgress(row.progress),
+      ...(row.staffing == null ? {} : { staffing: readProjectStaffing(row.staffing) }),
     };
   }
 
@@ -208,10 +210,13 @@ export function createMastersAndProjectsService(http: HttpClient) {
         responsibility: draft.responsibility,
         productSuit: draft.context.suite,
         productTool: draft.context.tool,
+        ...(draft.projectManagerId !== undefined ? { projectManagerId: String(draft.projectManagerId) } : {}),
+        ...(draft.teamLeadId !== undefined ? { teamLeadId: String(draft.teamLeadId) } : {}),
       };
       const { status, data } = await http.request(ENDPOINTS.projects.root, {
         method: 'POST',
         body: payload,
+        idempotencyKey: draft.requestKey,
         signal,
         token: grant.sessionToken,
       });
@@ -230,6 +235,7 @@ export function createMastersAndProjectsService(http: HttpClient) {
         suite: firstStr(row, ['suite', 'productSuit'], draft.context.suite),
         tool: firstStr(row, ['tool', 'productTool'], draft.context.tool),
         reference: firstStr(row, ['reference', 'projectCode']),
+        staffing: row.staffing,
       }, createdId);
     },
   };

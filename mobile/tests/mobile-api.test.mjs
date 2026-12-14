@@ -312,7 +312,7 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
   const ticket = await client.deskTicket(grant, { kind: 'incident', id: 2 });
   assert.equal(ticket.sla.policy, 'Gold SLA');
 
-  assert.ok(visited.includes('GET /api/mobile/projects/5/tasks?after=task-page-2'));
+  assert.ok(visited.includes('GET /api/mobile/projects/5/tasks?after=task-page-2&cursor=task-page-2'));
   assert.ok(!visited.some((route) => route.startsWith('GET /api/mobile/projects/tasks')));
   assert.ok(visited.includes('POST /api/mobile/tasks/16357/progress'));
   assert.ok(visited.includes('POST /api/mobile/tasks/16357/date-request'));

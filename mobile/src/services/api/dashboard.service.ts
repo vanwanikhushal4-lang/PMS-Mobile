@@ -8,6 +8,7 @@ import type { DeskNotice, HelpdeskRole } from '../../domain/helpdesk/helpdesk-co
 import type { IncidentActivity, IncidentStatus, Workspace } from '../../domain/helpdesk/workspace-contract.ts';
 import type { HomeReadout, readMdHome } from '../../domain/projects/md-home.ts';
 import type { HttpClient } from './axios-client.ts';
+import { overdueStage, taskAlertDate } from '../../domain/tasks/task-alerts.ts';
 
 function isoLocalDate(value: string): string | null {
   if (!value) return null;
@@ -29,22 +30,23 @@ export function createDashboardService(http: HttpClient) {
   return {
     async directReports(grant: Grant, after?: string, signal?: AbortSignal) {
       const { status, data } = await http.request(ENDPOINTS.directReports, {
-        method: 'GET', query: { after }, signal, token: grant.sessionToken,
+        method: 'GET', query: { after, cursor: after }, signal, token: grant.sessionToken,
       });
       if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
       const body = asRecord(data);
       const count = body && countFrom(body, ['directReportCount']);
-      if (!Number.isSafeInteger(count) || !Array.isArray(body?.items)) throw new AuthError('bad-response');
+      const rows = body?.employees ?? body?.items;
+      if (!Number.isSafeInteger(count) || !Array.isArray(rows)) throw new AuthError('bad-response');
       const seen = new Set<string>();
-      const items = asList(body.items).flatMap((person) => {
+      const items = asList(rows).flatMap((person) => {
         const id = firstStr(person, ['id', 'employeeId']);
         const name = firstStr(person, ['name']);
         if (!id || !name || seen.has(id)) return [];
         seen.add(id);
         return [{ id, name, designation: firstStr(person, ['designation']), department: firstStr(person, ['department']) }];
       });
-      if (items.length !== body.items.length || Number(count) < items.length) throw new AuthError('bad-response');
-      const next = str(body.nextCursor);
+      if (items.length !== rows.length || Number(count) < items.length) throw new AuthError('bad-response');
+      const next = str(body?.nextCursor);
       return { count: Number(count), items, next: next && next !== after ? next : null };
     },
 
@@ -62,10 +64,10 @@ export function createDashboardService(http: HttpClient) {
         if (!id || taskId === null || seen.has(id)) return [];
         seen.add(id);
         return [{
-          id, taskId, at: firstStr(row, ['at', 'createdAt']),
+          id, taskId, at: taskAlertDate(row),
           title: firstStr(row, ['title'], 'Task overdue'),
           message: firstStr(row, ['message']),
-          stage: firstStr(row, ['stage']),
+          stage: overdueStage(row.stage),
         }];
       });
     },
