@@ -61,6 +61,9 @@ export function decodeMobileIdentity(item: Record<string, unknown>): Identity {
   const role = firstStr(source, ['role', 'userRole'], 'User');
   const designation = firstStr(source, ['designation', 'title'], '');
   if (!username || !companyCode) throw new AuthError('bad-response');
+  const capabilities = new Set([...mapMobileCapabilities(role, permissions), ...explicitCapabilities]);
+  if (capabilities.has('projects.team.read')) capabilities.add('projects.read');
+  if (capabilities.has('projects.staffing.manage') && isManagingDirector(role)) capabilities.add('projects.create');
   return {
     username,
     displayName: displayName || username,
@@ -68,7 +71,7 @@ export function decodeMobileIdentity(item: Record<string, unknown>): Identity {
     companyName,
     role,
     designation,
-    capabilities: [...new Set([...mapMobileCapabilities(role, permissions), ...explicitCapabilities])],
+    capabilities: [...capabilities],
   };
 }
 

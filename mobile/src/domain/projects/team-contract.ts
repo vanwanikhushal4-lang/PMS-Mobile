@@ -35,7 +35,7 @@ export type TeamPage = {
 export type StaffingRole = 'manager' | 'lead';
 export type StaffOption = { id: number; name: string; department: string };
 export type ProjectStaffing = {
-  projectManager: StaffOption; teamLead: StaffOption | null; revision: string;
+  projectManager: StaffOption | null; teamLead: StaffOption | null; revision: string | number;
   canSetTeamLead: boolean; canAssignTasks: boolean;
 };
 
@@ -48,11 +48,15 @@ function staffOption(value: unknown): StaffOption {
 
 export function readProjectStaffing(value: unknown): ProjectStaffing {
   const row = asRecord(value);
-  if (!row || typeof row.revision !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(row.revision)
-    || typeof row.canSetTeamLead !== 'boolean' || typeof row.canAssignTasks !== 'boolean') invalid();
+  if (!row || typeof row.canSetTeamLead !== 'boolean' || typeof row.canAssignTasks !== 'boolean') invalid();
+  const revision = row.revision;
+  if (typeof revision === 'number') {
+    if (!Number.isSafeInteger(revision) || revision <= 0) invalid();
+  } else if (typeof revision !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(revision)) invalid();
   return {
-    projectManager: staffOption(row.projectManager), teamLead: row.teamLead === null ? null : staffOption(row.teamLead),
-    revision: row.revision, canSetTeamLead: row.canSetTeamLead, canAssignTasks: row.canAssignTasks,
+    projectManager: row.projectManager === null ? null : staffOption(row.projectManager),
+    teamLead: row.teamLead === null ? null : staffOption(row.teamLead),
+    revision, canSetTeamLead: row.canSetTeamLead, canAssignTasks: row.canAssignTasks,
   };
 }
 

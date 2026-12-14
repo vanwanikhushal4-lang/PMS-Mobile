@@ -2,6 +2,12 @@
 
 Use this contract for the current project, roster, and overdue delivery changes. The [earlier project task audit](backend-project-task-flow-handoff.md) records the previous routing proposal and isolated test results.
 
+## Status at backend `57d7222`
+
+- The backend implements project staffing, scoped project and team reads, task previews, and the Team Lead → Project Manager → MD overdue stages. All 57 backend mobile tests passed locally, including the four-department workflow and the staffing migration tests against H2. Staging deployment, MySQL migration receipts, and live delivery remain to be verified.
+- The kickoff participant lookup ships as `GET /api/mobile/documents/kickoffs/people-options`. Mobile uses that endpoint for scoped selections and sends employee IDs in the existing kickoff fields. The source and mobile integration notes are in the [frontend handoff](frontend-project-team-integration-handoff.md).
+- Standalone task and requirement/understanding employee pickers still need a scoped contract for non-MD users. At `57d7222`, the task chooser accepts explicit `scope=project` only. Its legacy standalone path also includes Admin in the company-wide branch. The frontend requires a scoped response for these pickers. Confirm and enforce the team boundary on the backend's legacy path as well. [Backend assignment service](https://github.com/vanwanikhushal4-lang/PMS-backend/blob/57d7222f2f0f65c5109e47f1de6cbca075d7b2d7/src/main/java/com/velox/itsm/api/MobilePmsService.java#L1544)
+
 ## Desired flow
 
 Use the same project task workflow for Accounts, Marketing, Sales, and every other department. Each person signs in with their existing employee account. The MD assigns a Project Manager, the Project Manager designates the Team Lead, and the Team Lead assigns project work to an eligible employee in that team. The current Project and My work screens show the reporting chain and authorized assignments. A manager or Team Lead can also perform multiple roles when the company's approved policy permits it.

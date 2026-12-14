@@ -40,7 +40,7 @@ export function ProjectStaffingPanel({ id, staffing, onChanged }: {
 
   return <View style={styles.section}>
     <DetailRecord rows={[
-      ['Project Manager', staffing.projectManager.name],
+      ['Project Manager', staffing.projectManager?.name ?? 'Unassigned'],
       ['Team Lead', staffing.teamLead?.name ?? 'Unassigned'],
     ]} />
     {success ? <Text style={type.caption} accessibilityLiveRegion="polite">{success}</Text> : null}
@@ -49,7 +49,7 @@ export function ProjectStaffingPanel({ id, staffing, onChanged }: {
       {operation.busy || retry
         ? <Text style={type.body}>{selection?.person.name}</Text>
         : <StaffingPicker role="lead" projectId={id} selected={selection?.person ?? null}
-          projectManagerId={staffing.projectManager.id} onChange={(person) =>
+          projectManagerId={staffing.projectManager?.id} onChange={(person) =>
             setSelection(person && { person, key: submissionKey() })} />}
       {selection && selection.person.id !== staffing.teamLead?.id
         ? <Action label={retry ? 'Retry same change' : 'Save Team Lead'} onPress={save} busy={operation.busy} /> : null}
