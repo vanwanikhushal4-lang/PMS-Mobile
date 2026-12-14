@@ -1,6 +1,6 @@
 import { ENDPOINTS } from '../../config/endpoints.ts';
 import type { Grant } from '../../domain/auth/auth.contract.ts';
-import { asList, asRecord, firstStr, posInt, str, todayLegacy, toIsoDay, toLegacyDate } from '../../domain/common/parsers.ts';
+import { asList, asRecord, firstStr, isCatalogCursor, posInt, str, todayLegacy, toIsoDay, toLegacyDate } from '../../domain/common/parsers.ts';
 import { AuthError } from '../../domain/errors.ts';
 import type { Project } from '../../domain/projects/projects-contract.ts';
 import { completionLabel, readTaskCompletion, type CompletionDecision } from '../../domain/tasks/completion-contract.ts';
@@ -19,6 +19,12 @@ type ProjectDeps = {
     responsibilities: string[];
   }>;
 };
+
+type AssigneeScope = { kind: 'project'; projectId: number; taskId?: number }
+  | { kind: 'team'; taskId: number }
+  | { kind: 'team'; context: TaskContext };
+
+type AssigneeFilters = { query?: string; after?: string };
 
 function taskId(row: Record<string, unknown>) {
   return posInt(row.id) ?? posInt(row.srNo) ?? posInt(row.taskId);
@@ -63,7 +69,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       due,
       ...(dueAt ? { dueAt } : {}),
       ...(completion ? { completion } : {}),
-      ...(projectId !== null && projectName ? { project: { id: projectId, name: projectName } } : {}),
+      ...(projectId !== null ? { project: { id: projectId, name: projectName } } : {}),
       workLog: typeof row.workLog === 'boolean' ? row.workLog : true,
       dateAccess: typeof row.dateAccess === 'boolean' ? row.dateAccess : !/completed|closed/i.test(status),
       dateApproval,
@@ -172,11 +178,52 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
     };
   }
 
+  function validTaskRevision(revision: string) {
+    return /^[1-9]\d{0,18}$/.test(revision);
+  }
+
+  async function readScopedAssignees(grant: Grant, scope: AssigneeScope, { query, after }: AssigneeFilters, signal?: AbortSignal): Promise<TaskAssignees> {
+    const projectId = scope.kind === 'project' ? scope.projectId : undefined;
+    const taskId = 'taskId' in scope ? scope.taskId : undefined;
+    const context = 'context' in scope ? scope.context : null;
+    const data = await readOptionPayload(http, ENDPOINTS.tasks.assignOptions, {
+      query: { scope: scope.kind, projectId, taskId, q: query, after,
+        customer: context?.customer, productSuit: context?.suite, productTool: context?.tool }, signal, token: grant.sessionToken,
+    });
+    const body = asRecord(data);
+    if (body?.scope !== scope.kind || !Array.isArray(body.items) || body.items.length > 30
+      || (projectId === undefined ? body.projectId != null : posInt(body.projectId) !== projectId)
+      || (taskId === undefined ? body.taskId != null : posInt(body.taskId) !== taskId)) throw new AuthError('bad-response');
+    const next = body.nextCursor;
+    const hasMore = next !== null;
+    if (next === undefined || !isCatalogCursor(next, hasMore, after) || (hasMore && body.items.length === 0)) throw new AuthError('bad-response');
+    const revision = taskId === undefined ? null : str(body.revision);
+    if (revision !== null && !validTaskRevision(revision)) throw new AuthError('bad-response');
+    const seen = new Set<number>();
+    const items = body.items.map((entry): TaskAssignee => {
+      const row = asRecord(entry);
+      const id = posInt(row?.id);
+      const name = typeof row?.name === 'string' ? row.name.trim() : '';
+      if (!id || !name || seen.has(id)) throw new AuthError('bad-response');
+      seen.add(id);
+      return { key: String(id), name, role: str(row?.role), lead: str(row?.teamLead), manager: str(row?.manager) };
+    });
+    return { id: taskId ?? projectId ?? null, context, revision, items, hasMore, ...(next === null ? {} : { next }) };
+  }
+
+  function reassignBody({ candidate, revision, projectId }: TaskTransfer) {
+    if (projectId === undefined && revision === 'mobile-api-reassign') return { assignedTo: assigneeCache.get(candidate)?.name ?? candidate };
+    if (!posInt(candidate) || !validTaskRevision(revision)) throw new AuthError('bad-response');
+    return { assigneeId: candidate, revision };
+  }
+
   return {
-    async projectTasks(grant: Grant, id: number, { query, after }: { query?: string; after?: string }, signal?: AbortSignal) {
+    async projectTasks(grant: Grant, id: number, { query, after, assigneeId }: {
+      query?: string; after?: string; assigneeId?: number;
+    }, signal?: AbortSignal) {
       const { status, data } = await http.request(ENDPOINTS.projects.tasks(id), {
         method: 'GET',
-        query: { q: query, after },
+        query: { q: query, after, cursor: after, assigneeId },
         signal,
         token: grant.sessionToken,
       });
@@ -184,7 +231,8 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       const body = asRecord(data);
       const rows = asList(data, ['tasks', 'items', 'data']);
       if ((!Array.isArray(data) && !Array.isArray(body?.items) && !Array.isArray(body?.tasks) && !Array.isArray(body?.data))
-        || rows.some((row) => taskProjectId(row) !== id)) throw new AuthError('bad-response');
+        || rows.some((row) => taskProjectId(row) !== id || (assigneeId !== undefined && posInt(row.assigneeId) !== assigneeId))
+        || (assigneeId !== undefined && posInt(body?.assigneeId) !== assigneeId)) throw new AuthError('bad-response');
       const cursor = str(body?.nextCursor ?? body?.next);
       return { items: mapTasks(rows), next: cursor && cursor !== after ? cursor : null };
     },
@@ -268,12 +316,18 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       return pageTasks(rows, undefined, before);
     },
 
-    async assignees(grant: Grant, id: number, project: boolean, query?: string, signal?: AbortSignal, after?: string): Promise<TaskAssignees> {
+    async assignees(grant: Grant, id: number, project: boolean, query?: string, signal?: AbortSignal, after?: string, scoped = false): Promise<TaskAssignees> {
+      if (scoped) return readScopedAssignees(grant, { kind: 'team', taskId: id }, { query, after }, signal);
       const result = await readAssignOptions(grant, query, signal, after, project ? null : 'mobile-api-reassign', project ? id : undefined);
       return { id, ...result, context: null };
     },
 
-    async standaloneAssignees(grant: Grant, context: TaskContext, query?: string, signal?: AbortSignal, after?: string): Promise<TaskAssignees> {
+    async projectAssignees(grant: Grant, projectId: number, options: { taskId?: number; query?: string; after?: string }, signal?: AbortSignal): Promise<TaskAssignees> {
+      return readScopedAssignees(grant, { kind: 'project', projectId, taskId: options.taskId }, options, signal);
+    },
+
+    async standaloneAssignees(grant: Grant, context: TaskContext, query?: string, signal?: AbortSignal, after?: string, scoped = false): Promise<TaskAssignees> {
+      if (scoped) return readScopedAssignees(grant, { kind: 'team', context }, { query, after }, signal);
       const result = await readAssignOptions(grant, query, signal, after, null);
       return { id: null, ...result, context };
     },
@@ -302,20 +356,21 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
     },
 
     async createTask(grant: Grant, target: number | StandaloneTask, draft: TaskDraft, signal?: AbortSignal): Promise<number> {
-      const person = assigneeCache.get(draft.candidate);
+      const employeeId = posInt(draft.candidate);
+      const person = employeeId === null ? assigneeCache.get(draft.candidate) : undefined;
       let customer = '';
       let productSuit = '';
       let productTool = '';
-      let functionName = 'DEVELOPMENT';
-      let responsibility = 'Developer';
+      let functionName: string;
+      let responsibility: string;
       if (typeof target === 'number') {
         if (!draft.dueAt || !Number.isFinite(Date.parse(draft.dueAt))) throw new AuthError('invalid-task-draft');
         const project = await deps.ensureProject(grant, target, signal);
         customer = project.customer;
         productSuit = project.suite;
         productTool = project.tool;
-        functionName = project.function || functionName;
-        responsibility = project.responsibility || responsibility;
+        functionName = project.function;
+        responsibility = project.responsibility || 'NA';
       } else {
         customer = target.context.customer;
         productSuit = target.context.suite;
@@ -325,6 +380,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       }
       const payload = {
         ...(typeof target === 'number' ? { projectId: target, assigneeId: draft.candidate, title: draft.module, dueAt: draft.dueAt } : {}),
+        ...(typeof target !== 'number' && employeeId !== null ? { assigneeId: draft.candidate } : {}),
         customer,
         productSuit,
         productTool,
@@ -335,9 +391,7 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
         responsibility,
         priority: draft.priority,
         weightage: draft.weight,
-        assignedTo: person?.name ?? draft.candidate,
-        teamLeader: person?.lead ?? '',
-        manager: person?.manager ?? '',
+        ...(employeeId === null ? { assignedTo: person?.name ?? draft.candidate, teamLeader: person?.lead ?? '', manager: person?.manager ?? '' } : {}),
         tester: '',
         startDate: toIsoDay(draft.start),
         endDate: toIsoDay(draft.due),
@@ -356,7 +410,8 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       const body = asRecord(data) ?? {};
       const taskRow = asRecord(body.task) ?? body;
       const id = taskId(taskRow);
-      if (id === null || (typeof target === 'number' && taskProjectId(taskRow) !== target)) throw new AuthError('bad-response');
+      if (id === null || (typeof target === 'number' && taskProjectId(taskRow) !== target)
+        || (employeeId !== null && posInt(taskRow.assigneeId) !== employeeId)) throw new AuthError('bad-response');
       return id;
     },
 
@@ -413,11 +468,10 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
       if (status >= 400) throw new AuthError('unavailable');
     },
 
-    async reassignTask(grant: Grant, id: number, _revision: string, candidate: string, signal?: AbortSignal): Promise<void> {
-      const person = assigneeCache.get(candidate);
+    async reassignTask(grant: Grant, id: number, revision: string, candidate: string, signal?: AbortSignal, projectId?: number): Promise<void> {
       const { status } = await http.request(ENDPOINTS.tasks.reassign(id), {
         method: 'POST',
-        body: { assignedTo: person?.name ?? candidate },
+        body: reassignBody({ id, revision, candidate, projectId }),
         signal,
         token: grant.sessionToken,
       });
@@ -429,10 +483,9 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
 
     async reassignTasks(grant: Grant, items: readonly TaskTransfer[], signal?: AbortSignal): Promise<void> {
       for (const item of items) {
-        const person = assigneeCache.get(item.candidate);
         const { status } = await http.request(ENDPOINTS.tasks.reassign(item.id), {
           method: 'POST',
-          body: { assignedTo: person?.name ?? item.candidate },
+          body: reassignBody(item),
           signal,
           token: grant.sessionToken,
         });

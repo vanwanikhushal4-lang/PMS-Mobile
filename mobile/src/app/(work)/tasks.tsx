@@ -8,8 +8,11 @@ import { useProtectedRead } from '../../state/useProtectedRead';
 import { canOpenSpecialist } from '../../domain/future/specialist-contract';
 import { isManagingDirector } from '../../domain/projects/md-home';
 import { taskDueLabel } from '../../domain/projects/project-schedule';
+import { employeeChoiceScope, teamAccess } from '../../domain/projects/team-contract';
+import { TeamRoster } from '../../components/features/projects/TeamRoster';
 import { canReadDirectReports } from '../../domain/tasks/tasks-contract';
 import { taskActivityRead } from '../../domain/tasks/task-register';
+import { workQueues, type WorkQueue } from '../../domain/tasks/work-queues';
 import { FormMessage, Phase, TextAction } from '../../components/reusable/Access';
 import { WorkspaceHeading } from '../../components/reusable/Brand';
 import { BulkTaskAssignments } from '../../components/features/tasks/BulkTaskAssignments';
@@ -28,26 +31,25 @@ import { CompletionReviews, DailyTeamWork } from '../../components/features/task
 import { WorkspaceTabs } from '../../components/reusable/Workspace';
 import { createThemedStyles } from '../../theme/theme';
 
-const queues = ['To me', 'By me', 'Completed', 'Dates', 'Team'] as const;
-const personalQueues = queues.slice(0, -1);
-const teamQueueIndex = queues.indexOf('Team');
-const teamViews = ['Direct reports', 'Daily work'] as const;
-
 export default function AssignedTasksScreen() {
   const styles = useStyles();
   const { state } = useSession();
   const isMd = state.kind === 'active' && isManagingDirector(state.session.identity.role);
   const capabilities = state.kind === 'active' ? state.session.identity.capabilities : [];
-  const canReadGeneral = capabilities.includes('tasks.assigned-by-me');
-  const showTeam = state.kind === 'active' && canReadDirectReports(state.session.identity.role, capabilities);
+  const canReadTeam = capabilities.includes(teamAccess.directory);
+  const canReadReports = state.kind === 'active' && canReadDirectReports(state.session.identity.role, capabilities);
+  const showTeam = canReadTeam || canReadReports;
+  const queues = workQueues(capabilities, showTeam);
+  const hasQueues = queues.length > 0;
   const workspaceTitle = isMd ? 'Team' : 'My work';
-  const [view, setView] = useState<{ queue: number; task: number | null }>(() => ({ queue: isMd ? teamQueueIndex : 0, task: null }));
+  const [view, setView] = useState<{ queue: WorkQueue; task: number | null }>(() => ({ queue: isMd ? 'Team' : 'To me', task: null }));
   const [creating, setCreating] = useState(false);
   const [activity, setActivity] = useState(false);
   const [specialist, setSpecialist] = useState(false);
   const [reviewing, setReviewing] = useState(false);
-  const { queue, task } = view;
-  const canCreate = capabilities.includes('tasks.create-standalone');
+  const queue = queues.includes(view.queue) ? view.queue : queues[0];
+  const task = queue === view.queue ? view.task : null;
+  const canCreate = state.kind === 'active' && capabilities.includes('tasks.create-standalone') && employeeChoiceScope(state.session.identity) !== null;
   const canReadActivity = capabilities.includes(taskActivityRead);
   const canReadSpecialist = canOpenSpecialist(capabilities);
   const canReview = capabilities.includes('tasks.completion.review');
@@ -57,11 +59,11 @@ export default function AssignedTasksScreen() {
     <View style={styles.content}><CompletionReviews close={() => setReviewing(false)} /></View>
   </Screen>;
 
-  if (canReadSpecialist && (specialist || (!canReadGeneral && !canReadActivity && !showTeam))) return <Screen workspace keyboard>
+  if (canReadSpecialist && (specialist || (!hasQueues && !canReadActivity))) return <Screen workspace keyboard>
     <WorkspaceHeading title="Specialist work" />
-    <View style={styles.content}><SpecialistWorkspace capabilities={capabilities} close={canReadGeneral || canReadActivity || showTeam ? () => setSpecialist(false) : undefined} /></View>
+    <View style={styles.content}><SpecialistWorkspace capabilities={capabilities} close={hasQueues || canReadActivity ? () => setSpecialist(false) : undefined} /></View>
   </Screen>;
-  if (!canReadGeneral && canReadActivity && !showTeam) return <Screen workspace>
+  if (!hasQueues && canReadActivity) return <Screen workspace>
     <WorkspaceHeading title={workspaceTitle} />
     <View style={styles.content}>
       {canReadSpecialist ? <TextAction label="Specialist work" material="glass" onPress={() => setSpecialist(true)} /> : null}
@@ -69,12 +71,12 @@ export default function AssignedTasksScreen() {
       <TaskRegister />
     </View>
   </Screen>;
-  if (!canReadGeneral && !showTeam && !canReview) return null;
+  if (!hasQueues && !canReview) return null;
 
   return <Screen workspace keyboard>
-    <WorkspaceHeading title={creating ? 'Create task' : !canReadGeneral ? 'Team' : workspaceTitle} />
+    <WorkspaceHeading title={creating ? 'Create task' : workspaceTitle} />
     {creating ? <View style={styles.content}><StandaloneTaskForm cancel={() => setCreating(false)} onDone={(id) => {
-      setView({ queue: 1, task: id });
+      setView({ queue: 'By me', task: id });
       setCreating(false);
     }} /></View> : activity && canReadActivity ? <View style={styles.content}><TaskRegister close={() => setActivity(false)} /></View> : <View style={styles.content}>
       {canCreate ? <Action label="Create task" secondary testID="open-standalone-task" onPress={() => setCreating(true)} /> : null}
@@ -82,22 +84,23 @@ export default function AssignedTasksScreen() {
       {canReadSpecialist ? <TextAction label="Specialist work" material="glass" testID="open-specialist" onPress={() => setSpecialist(true)} /> : null}
       <TextAction label="Task alerts" material="glass" testID="open-task-alerts" onPress={() => router.push('/task-alerts')} />
       {canReview ? <TextAction label="Completion reviews" testID="open-completion-reviews" onPress={() => setReviewing(true)} /> : null}
-      {canReadGeneral ? <WorkspaceTabs labels={showTeam ? queues : personalQueues} index={queue} onSelect={(index) => {
-        if (queue !== index) setView({ queue: index, task: null });
+      {queue && queues.length > 1 ? <WorkspaceTabs labels={queues} index={queues.indexOf(queue)} onSelect={(index) => {
+        const next = queues[index];
+        if (next && queue !== next) setView({ queue: next, task: null });
       }} /> : null}
-      {showTeam && (!canReadGeneral || queue === teamQueueIndex) ? <TeamWorkspace />
-        : !canReadGeneral ? null
-        : queue === 3 ? <TaskDateQueues initialTask={task} />
+      {queue === 'Team' ? <TeamWorkspace directory={canReadTeam} isMd={isMd} activity={canReadReports} />
+        : !queue ? null
+        : queue === 'Dates' ? <TaskDateQueues initialTask={task} />
         : <TaskQueue key={`${queue}-${task}`} queue={queue} initialTask={task} />}
     </View>}
   </Screen>;
 }
 
-function TeamWorkspace() {
+function TeamWorkspace({ directory, isMd, activity }: { directory: boolean; isMd: boolean; activity: boolean }) {
   const [view, setView] = useState(0);
   return <>
-    <WorkspaceTabs labels={teamViews} index={view} onSelect={setView} />
-    {view === 0 ? <DirectReports /> : <DailyTeamWork />}
+    {activity ? <WorkspaceTabs labels={[directory ? 'People' : 'Direct reports', 'Daily work']} index={view} onSelect={setView} /> : null}
+    {activity && view === 1 ? <DailyTeamWork /> : directory ? <TeamRoster isMd={isMd} /> : <DirectReports />}
   </>;
 }
 
@@ -135,13 +138,15 @@ function DirectReports() {
 }
 
 function TaskQueue({ queue, initialTask }: {
-  queue: number; initialTask: number | null;
+  queue: 'To me' | 'By me' | 'Completed'; initialTask: number | null;
 }) {
   const styles = useStyles();
   const type = useTypography();
-  const incoming = queue === 0;
-  const completed = queue === 2;
-  const outbound = queue === 1;
+  const { state } = useSession();
+  const viewer = state.kind === 'active' ? state.session.identity : null;
+  const incoming = queue === 'To me';
+  const completed = queue === 'Completed';
+  const outbound = queue === 'By me';
   const [confirmation, setConfirmation] = useState(initialTask ? (completed ? 'Task completed' : 'Task created') : '');
   const [cursors, setCursors] = useState<number[]>([]);
   const [open, setOpen] = useState(initialTask);
@@ -154,6 +159,8 @@ function TaskQueue({ queue, initialTask }: {
   }, [before, completed, incoming]);
   const { result, reload } = useProtectedRead(read);
   const next = result.kind === 'ready' ? result.data.next : null;
+  const reassignable = result.kind === 'ready' ? result.data.items.filter((item) =>
+    item.reassignable && employeeChoiceScope(viewer, item.project !== undefined) !== null) : [];
 
   return <>
     {confirmation ? <Phase><Text accessibilityLiveRegion="polite" style={styles.success}>{confirmation}</Text></Phase> : null}
@@ -162,14 +169,14 @@ function TaskQueue({ queue, initialTask }: {
       <FormMessage message={result.code === 'forbidden' ? 'Your account doesn’t have access to this queue.' : 'Couldn’t load assigned tasks.'} />
       {result.code === 'forbidden' ? null : <TextAction label="Try again" onPress={reload} />}
     </> : null}
-    {batch ? <BulkTaskAssignments items={result.kind === 'ready' ? result.data.items : []}
+    {batch ? <BulkTaskAssignments items={reassignable}
       onStale={reload} cancel={() => setBatch(false)} onDone={(count) => {
         setConfirmation(count + ' tasks reassigned');
         setBatch(false);
         reload();
       }} /> : null}
     {result.kind === 'ready' ? <Phase key={`${queue}-${before ?? 'first'}`}>
-      {outbound && !batch && result.data.items.some((item) => item.reassignable) ? <Action label="Reassign several tasks"
+      {outbound && !batch && reassignable.length >= 2 ? <Action label="Reassign several tasks"
         secondary testID="open-bulk-reassign" onPress={() => { setConfirmation(''); setBatch(true); }} /> : null}
       {!batch && (result.data.items.length ? <View style={styles.queue}>
         {result.data.items.map((task) => {
@@ -194,7 +201,7 @@ function TaskQueue({ queue, initialTask }: {
                 setConfirmation(action === 'request' ? 'Date request sent' : 'Date review saved');
                 reload();
               }} /> : null}
-              {task.reassignable ? <TaskReassignment id={task.id} onDone={() => {
+              {task.reassignable ? <TaskReassignment id={task.id} projectId={task.project?.id} onDone={() => {
                 setConfirmation('Task reassigned');
                 reload();
               }} /> : null}

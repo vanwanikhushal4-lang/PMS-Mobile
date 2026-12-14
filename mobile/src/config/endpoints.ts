@@ -15,6 +15,7 @@ export const ENDPOINTS = {
   dashboard: 'dashboard',
   notifications: 'notifications',
   directReports: 'users/me/direct-reports',
+  myTeam: 'users/me/team',
 
   masters: {
     pmsOptions: 'masters/pms-options',
@@ -25,6 +26,9 @@ export const ENDPOINTS = {
     root: 'projects',
     detail: (id: number) => `projects/${id}`,
     tasks: (id: number) => `projects/${id}/tasks`,
+    team: (id: number) => `projects/${id}/team`,
+    staffingOptions: 'projects/staffing-options',
+    staffing: (id: number) => `projects/${id}/staffing`,
   },
 
   tasks: {

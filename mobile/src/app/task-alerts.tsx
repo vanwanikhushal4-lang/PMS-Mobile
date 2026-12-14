@@ -12,10 +12,6 @@ import { apiClient } from '../services/api/client';
 import { useProtectedRead } from '../state/useProtectedRead';
 import { createThemedStyles } from '../theme/theme';
 
-const stages = new Map([
-  ['1', 'Overdue day 1'], ['2', 'Overdue day 2'], ['3', 'Overdue day 3'],
-]);
-
 const readAlerts = (grant: Grant, signal: AbortSignal) =>
   apiClient?.taskAlerts(grant, signal) ?? Promise.reject(new AuthError('unavailable'));
 
@@ -31,6 +27,7 @@ export default function TaskAlertsScreen() {
     </BrandedTopBar>
     {taskId === null ? <View style={styles.content}>
       <Text style={type.title} accessibilityRole="header">Task alerts</Text>
+      {result.kind === 'ready' ? <TextAction label="Refresh alerts" onPress={reload} /> : null}
       {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading task alerts…</Text> : null}
       {result.kind === 'error' ? <>
         <FormMessage message="Couldn’t load task alerts." />
@@ -40,7 +37,7 @@ export default function TaskAlertsScreen() {
         {result.data.length ? result.data.map((alert) => {
           const time = new Date(alert.at);
           const date = Number.isFinite(time.getTime()) ? time.toLocaleString() : '';
-          const info = [stages.get(alert.stage), date].filter(Boolean).join(' · ');
+          const info = [alert.stage, date].filter(Boolean).join(' · ');
           return <View style={styles.card} key={alert.id}>
             {info ? <Text style={type.caption}>{info}</Text> : null}
             <Text style={styles.title}>{alert.title}</Text>

@@ -48,13 +48,13 @@ export function TaskCompletionPanel({ id, onChanged }: { id: number; onChanged?:
   function save() {
     if (!apiClient || !active || (active.action === 'submit' ? !canSubmit : !canReview)) return;
     const reason = note.trim();
-    if (active.action === 'return' && !reason) { operation.setMessage('Enter what the Developer needs to change.'); return; }
+    if (active.action === 'return' && !reason) { operation.setMessage('Enter what the assigned employee needs to change.'); return; }
     const client = apiClient;
     const { action, revision, key } = active;
     void operation.run((grant, signal) => action === 'submit'
       ? client.submitCompletion(grant, id, revision, key, signal)
       : client.decideCompletion(grant, id, revision, action, reason, key, signal), (updated) => {
-      const message = action === 'submit' ? 'Submitted to the Team Lead' : action === 'return' ? 'Returned to the Developer'
+      const message = action === 'submit' ? 'Submitted to the Team Lead' : action === 'return' ? 'Returned to the assigned employee'
         : updated.stage === 'MANAGER_REVIEW' ? 'Team Lead approved. Sent to the Reporting Manager.' : 'Task approved and completed';
       setConfirmation(null);
       setFeedback(message);
@@ -91,7 +91,7 @@ export function TaskCompletionPanel({ id, onChanged }: { id: number; onChanged?:
           : managerReviewNext ? 'Send this task to the Reporting Manager for final approval.'
             : 'Confirm the work is complete.'}</Text>}
       <Action label={retrying ? 'Retry' : active.action === 'submit' ? 'Confirm and submit'
-        : active.action === 'return' ? 'Return to Developer' : 'Confirm approval'} icon="check"
+        : active.action === 'return' ? 'Return to assignee' : 'Confirm approval'} icon="check"
         onPress={save} busy={operation.busy} testID="completion-confirm" />
       <TextAction label="Cancel" disabled={operation.busy} onPress={() => {
         setConfirmation(null);
@@ -112,7 +112,7 @@ export function CompletionTimeline({ completion }: { completion: TaskCompletion 
   const styles = useStyles();
   const type = useTypography();
   const events: [string, CompletionEvent | null][] = [
-    ['Developer submitted', completion.submitted],
+    ['Assignee submitted', completion.submitted],
     ['Team Lead approved', completion.leadApproval],
     ['Reporting Manager approved', completion.managerApproval],
     ['Changes requested', completion.returned],

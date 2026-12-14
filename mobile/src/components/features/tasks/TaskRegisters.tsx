@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { AuthError } from '../../../domain/errors';
+import { teamAccess } from '../../../domain/projects/team-contract';
 import type { Grant } from '../../../domain/auth/auth.contract';
 import { submissionKey } from '../../../domain/common/parsers';
 import { apiClient as authClient } from '../../../services/api/client';
@@ -113,7 +114,7 @@ export function TaskRegister({ project, close }: {
   const { result, reload } = useProtectedRead(read);
   const data = result.kind === 'ready' ? result.data : null;
   const canArchive = !project && grants.includes('tasks.activity.archive');
-  const canCreate = project && grants.includes('tasks.main.create');
+  const canCreate = project && grants.includes('tasks.main.create') && grants.includes(teamAccess.project);
   const currentSelection = data ? selection.filter((item) => data.items.some((row) => row.id === item.id && row.archiveRevision === item.archiveRevision)) : [];
   function clearSelection() { setSelection([]); setConfirm(null); setError(''); }
   function refresh() { clearSelection(); setPages([]); reload(); }

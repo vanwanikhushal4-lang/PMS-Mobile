@@ -4,6 +4,8 @@
 
 The native iOS app passed six simulator checks against an isolated VSPL demo backend. The test clock advanced through the overdue days so the escalation could be shown in one session. The on-time approval path was verified through the same mobile API client.
 
+The roles and screenshots below show the December 10 demo. Use the [current backend handoff](../backend-project-team-visibility-handoff.md) for the MD → Project Manager → Team Lead → employee workflow and staging acceptance.
+
 ## What each role sees
 
 | Role | Demo login | Where to look |

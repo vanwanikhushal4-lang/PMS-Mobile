@@ -11,6 +11,7 @@ import { documentFields, documentFiles, validDocumentFields, type DocumentLink, 
 import { uploadProjectDocument, type DocumentUploads } from '../../../services/files/file-transfer';
 import { kickoffMaxFile, validKickoffFilename } from '../../../domain/projects/kickoff-contract';
 import type { DocumentReviewScope } from '../../../domain/projects/projects-contract';
+import { employeeChoiceScope } from '../../../domain/projects/team-contract';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { useSession } from '../../../state/session';
 import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
@@ -21,17 +22,21 @@ export function DocumentAuthoring({ id, scope, recordId, onSave }: {
   id: number; scope: DocumentReviewScope; recordId?: number; onSave: (id: number) => void;
 }) {
   const type = useTypography();
+  const { state } = useSession();
+  const choices = employeeChoiceScope(state.kind === 'active' ? state.session.identity : null);
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const [pages, setPages] = useState<number[]>([]);
   const [selected, setSelected] = useState<{ link: DocumentLink; options: DocumentOptions } | null>(null);
   const before = pages.at(-1);
-  const read = useCallback((grant: Grant, signal: AbortSignal) =>
-    authClient ? authClient.documentOptions(grant, id, scope, { recordId, query: query || undefined, before }, signal)
-      : Promise.reject(new AuthError('unavailable')), [id, scope, recordId, query, before]);
+  const read = useCallback((grant: Grant, signal: AbortSignal) => {
+    if (!choices) return Promise.reject(new AuthError('not-found'));
+    return authClient ? authClient.documentOptions(grant, id, scope, { recordId, query: query || undefined, before, teamChoices: choices === 'team' }, signal)
+      : Promise.reject(new AuthError('unavailable'));
+  }, [before, choices, id, query, recordId, scope]);
   const { result, reload } = useProtectedRead(read);
 
-  if (selected) return <Editor id={id} scope={scope} recordId={recordId} {...selected}
+  if (selected && choices) return <Editor id={id} scope={scope} recordId={recordId} {...selected}
     onBack={() => { setSelected(null); reload(); }} onSave={onSave} />;
   return <Phase shift={10}>
     {!recordId ? <SearchField label={scope === 'requirement' ? 'Search linked purchase orders' : 'Search linked requirements'} placeholder="Reference"
@@ -39,9 +44,8 @@ export function DocumentAuthoring({ id, scope, recordId, onSave }: {
         Keyboard.dismiss(); setQuery(input.trim()); setPages([]);
       }} /> : null}
     {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading document options…</Text> : null}
-    {result.kind === 'error' ? <>
-      <CatalogUnavailable code={result.code} onRetry={reload} />
-    </> : null}
+    {result.kind === 'error' ? choices ? <CatalogUnavailable code={result.code} onRetry={reload} />
+      : <FormMessage message="Scoped employee choices are unavailable on this server." /> : null}
     {result.kind === 'ready' ? <Phase key={query + ':' + before} shift={10}>
       {result.data.links.length ? result.data.links.map((link) => <Action key={link.id}
         label={recordId ? 'Open revision for ' + link.reference : link.reference} secondary testID={`document-link-${link.id}`}

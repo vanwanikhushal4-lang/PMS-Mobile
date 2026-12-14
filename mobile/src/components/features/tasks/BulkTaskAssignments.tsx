@@ -37,14 +37,14 @@ export function BulkTaskAssignments({ items, cancel, onDone, onStale }: {
     setOpen(null);
     setError('');
     try {
-      await authClient.reassignTasks(grant, changes.map(({ id, revision, candidate }) => ({ id, revision, candidate })), request.signal);
+      await authClient.reassignTasks(grant, changes, request.signal);
       if (!request.signal.aborted) onDone(changes.length);
     } catch (failure) {
       if (request.signal.aborted) return;
       if (failure instanceof AuthError && failure.code === 'expired') expire(grant.sessionToken);
       else if (failure instanceof AuthError && failure.taskId && changes.some(({ id }) => id === failure.taskId)) {
-        setChanges((current) => current.filter(({ id }) => id !== failure.taskId));
-        setError('The batch was rolled back. Check task T-' + failure.taskId + ' before saving again.');
+        setChanges([]);
+        setError('The batch stopped at task T-' + failure.taskId + '. Earlier assignments may have been saved. Check the current assignees before retrying.');
         onStale();
       } else {
         setError('Couldn’t confirm the batch. Review the current assignees in Team before retrying.');
@@ -77,7 +77,7 @@ export function BulkTaskAssignments({ items, cancel, onDone, onStale }: {
         <Text style={styles.heading}>{item.module || 'Unnamed task'}</Text>
         <Text style={type.caption}>{[item.customer, item.developer].filter(Boolean).join(' · ')}</Text>
         {open === item.id ? <Phase shift={12}>
-          <TaskAssignmentForm target={{ kind: 'reassign', id: item.id, stage }} cancel={() => setOpen(null)} />
+          <TaskAssignmentForm target={{ kind: 'reassign', id: item.id, projectId: item.project?.id, stage }} cancel={() => setOpen(null)} />
         </Phase> : <TextAction label={staged ? 'Change new assignee' : 'Choose new assignee'}
           accessibilityLabel={(staged ? 'Change' : 'Choose') + ' new assignee for T-' + item.id}
           disabled={busy || (!staged && changes.length === 30)} onPress={() => setOpen(item.id)} />}
