@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Modal, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
-import NetworkLogger from 'react-native-network-logger';
+import NetworkLogger, { startNetworkLogging } from 'react-native-network-logger';
+
+if (__DEV__) startNetworkLogging();
 
 export function NetworkLoggerDebugModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   return <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
