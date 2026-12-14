@@ -31,9 +31,11 @@ export type DocumentDraft = {
   id: number; scope: DocumentReviewScope; orderId: number; requirementId?: number;
   recordId?: number; revision?: string; fields: Record<string, string>; leadId: number | null; developerIds: number[]; requestKey: string;
   meta?: DocumentSubmissionMeta;
+  scopedPeople?: boolean;
 };
 export type DocumentOptions = {
   links: DocumentLink[]; next: number | null; leads: Person[]; developers: Person[];
+  peopleNext?: string | null;
   edit?: Omit<Pick<DocumentDraft, 'fields' | 'leadId' | 'developerIds' | 'revision'>, 'revision'> &
     { revision: string; linkId: number; files: Partial<Record<AttachmentKind, string>> };
 };

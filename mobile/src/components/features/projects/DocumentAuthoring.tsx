@@ -1,4 +1,4 @@
-import { CatalogUnavailable } from '../../reusable/CatalogPages';
+import { CatalogPageActions, CatalogUnavailable, useCatalogPages } from '../../reusable/CatalogPages';
 import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
@@ -77,8 +77,25 @@ function Editor({ id, scope, link, options, recordId, onBack, onSave }: {
   const [stale, setStale] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [requestKey] = useState(submissionKey);
-  const missingLead = leadId !== null && !options.leads.some(({ id }) => id === leadId);
-  const missingDevelopers = developerIds.filter((selectedId) => !options.developers.some(({ id }) => id === selectedId));
+  const { peopleNext } = options;
+  const scopedPeople = peopleNext !== undefined;
+  const [peopleInput, setPeopleInput] = useState('');
+  const [peopleQuery, setPeopleQuery] = useState('');
+  const peoplePages = useCatalogPages();
+  const after = peoplePages.after;
+  const readPeople = useCallback((grant: Grant, signal: AbortSignal) => {
+    if (!scopedPeople || scope !== 'understanding' || (!peopleQuery && !after)) {
+      return Promise.resolve({ items: options.leads, next: peopleNext ?? null });
+    }
+    return authClient?.documentPeople(grant, { projectId: id, purpose: scope, recordId }, { q: peopleQuery, after }, signal)
+      ?? Promise.reject(new AuthError('unavailable'));
+  }, [after, id, options.leads, peopleNext, peopleQuery, recordId, scope, scopedPeople]);
+  const people = useProtectedRead(readPeople);
+  const visible = people.result.kind === 'ready' ? people.result.data : null;
+  const leads = scopedPeople ? visible?.items ?? [] : options.leads;
+  const developers = scopedPeople ? visible?.items ?? [] : options.developers;
+  const missingLead = !scopedPeople && leadId !== null && !options.leads.some(({ id }) => id === leadId);
+  const missingDevelopers = scopedPeople ? [] : developerIds.filter((selectedId) => !options.developers.some(({ id }) => id === selectedId));
   const flight = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -111,7 +128,7 @@ function Editor({ id, scope, link, options, recordId, onBack, onSave }: {
     try {
       const saved = await uploadProjectDocument(state.grant, {
         id, scope, orderId: link.orderId, requirementId: scope === 'understanding' ? link.id : undefined,
-        recordId, revision: options.edit?.revision, fields, leadId, developerIds, requestKey,
+        recordId, revision: options.edit?.revision, fields, leadId, developerIds, requestKey, scopedPeople,
         meta: {
           purchaseOrder: link.purchaseOrder,
           suite: link.suite,
@@ -154,20 +171,35 @@ function Editor({ id, scope, link, options, recordId, onBack, onSave }: {
             placeholder={date ? 'YYYY-MM-DD' : undefined} multiline={!date} style={date ? undefined : styles.note} />;
         })}
         {scope === 'understanding' ? <>
+          {scopedPeople ? <>
+            <SearchField label="Search eligible employees" placeholder="Name, role, or department" testID="document-people-search"
+              value={peopleInput} onChange={setPeopleInput} onSubmit={() => {
+                Keyboard.dismiss(); peoplePages.reset(); setPeopleQuery(peopleInput.trim());
+              }} onClear={peopleInput ? () => { setPeopleInput(''); peoplePages.reset(); setPeopleQuery(''); } : undefined} />
+            {people.result.kind === 'loading' ? <Text style={type.caption}>Loading eligible employees…</Text> : null}
+            {people.result.kind === 'error' ? <CatalogUnavailable code={people.result.code} onRetry={people.reload} /> : null}
+            {visible?.items.length === 0 ? <Text style={type.caption}>No eligible employees match.</Text> : null}
+          </> : null}
           <Text style={type.body} accessibilityRole="header">Team lead</Text>
           <View style={styles.choices}>
-            {options.leads.map((person) => <Choice key={person.id} label={person.label} selected={person.id === leadId}
+            {leads.map((person) => <Choice key={person.id} label={person.label} selected={person.id === leadId}
               onPress={() => setLeadId(person.id === leadId ? null : person.id)} />)}
           </View>
           {missingLead ? <TextAction label="Remove unavailable team lead" onPress={() => setLeadId(null)} /> : null}
           <Text style={type.body} accessibilityRole="header">Developers</Text>
           <View style={styles.choices}>
-            {options.developers.map((person) => <Choice key={person.id} label={person.label} selected={developerIds.includes(person.id)}
+            {developers.map((person) => <Choice key={person.id} label={person.label} selected={developerIds.includes(person.id)}
               onPress={() => setDeveloperIds((current) => current.includes(person.id) ? current.filter((id) => id !== person.id)
                 : current.length < 30 ? [...current, person.id] : current)} />)}
           </View>
           {missingDevelopers.length ? <TextAction label={`Remove unavailable developers (${missingDevelopers.length})`}
             onPress={() => setDeveloperIds((current) => current.filter((id) => !missingDevelopers.includes(id)))} /> : null}
+          {scopedPeople && visible ? <CatalogPageActions pages={peoplePages} next={visible.next} more={visible.next !== null}
+            searchHint="Search by name, role, or department." /> : null}
+          {scopedPeople && leadId !== null && !leads.some(({ id }) => id === leadId)
+            ? <TextAction label="Clear selected Team Lead" onPress={() => setLeadId(null)} /> : null}
+          {scopedPeople && developerIds.some((id) => !developers.some((person) => person.id === id))
+            ? <TextAction label={`Clear selected developers (${developerIds.length})`} onPress={() => setDeveloperIds([])} /> : null}
         </> : null}
         <Action label="Continue to files" testID="document-continue" onPress={() => {
           Keyboard.dismiss();
