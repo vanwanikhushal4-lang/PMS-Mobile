@@ -10,6 +10,7 @@ import {
   type TicketTarget, type TicketWrite,
 } from '../../domain/helpdesk/helpdesk-contract.ts';
 import type { HttpClient } from './axios-client.ts';
+import { readOptionPayload } from './option-reader.ts';
 
 function stringOptions(value: unknown, keys: readonly string[]): DeskChoice[] {
   if (!Array.isArray(value)) return [];
@@ -17,12 +18,29 @@ function stringOptions(value: unknown, keys: readonly string[]): DeskChoice[] {
   const seen = new Set<string>();
   for (const entry of value) {
     const text = typeof entry === 'string' ? entry.trim() : firstStr(asRecord(entry) ?? {}, keys);
-    if (text && !seen.has(text)) {
+    if (text && text.toLowerCase() !== 'na' && !seen.has(text)) {
       seen.add(text);
       out.push({ id: text, label: text });
     }
   }
   return out;
+}
+
+function categoryMappings(rows: Record<string, unknown>[]) {
+  const catalog = new Map<string, Map<string, Map<string, DeskChoice>>>();
+  for (const row of rows) {
+    const category = firstStr(row, ['category']);
+    const subcategory = firstStr(row, ['subCategory1', 'subcategory']);
+    const classification = firstStr(row, ['subCategory2', 'classification']);
+    if (!category || category.toLowerCase() === 'na') continue;
+    const subcategories = catalog.get(category) ?? new Map<string, Map<string, DeskChoice>>();
+    catalog.set(category, subcategories);
+    if (!subcategory || subcategory.toLowerCase() === 'na') continue;
+    const classes = subcategories.get(subcategory) ?? new Map<string, DeskChoice>();
+    subcategories.set(subcategory, classes);
+    if (classification && classification.toLowerCase() !== 'na') classes.set(classification, { id: classification, label: classification });
+  }
+  return catalog;
 }
 
 function mapTicketState(status: string): TicketState {
@@ -91,44 +109,45 @@ export function createHelpdeskService(http: HttpClient) {
       params: { requesterId?: string; query?: string; previewRole?: HelpdeskRole; kind?: TicketKind },
       signal?: AbortSignal,
     ): Promise<DeskOptions> {
-      const { status, data } = await http.request(ENDPOINTS.masters.helpdeskOptions, {
-        method: 'GET',
-        signal,
-        token: grant.sessionToken,
+      const data = await readOptionPayload(http, ENDPOINTS.masters.helpdeskOptions, {
+        signal, token: grant.sessionToken,
       });
-      if (status >= 400) throw new AuthError('unavailable');
       const body = asRecord(data) ?? {};
+      if (!Array.isArray(body.categories) && !Array.isArray(body.categoryMappings)) throw new AuthError('bad-response');
+      const mappings = asList(body.categoryMappings);
+      const mappedCategories = categoryMappings(mappings);
       const severities = stringOptions(body.severities ?? body.severity, ['name', 'severity', 'label']);
-      const fallbackSeverities = severities.length ? severities : [{ id: 'Medium', label: 'Medium' }, { id: 'High', label: 'High' }, { id: 'Low', label: 'Low' }];
       const priorityList = stringOptions(body.priorities ?? body.priority, ['name', 'priority', 'label']);
-      const priorities = (priorityList.length ? priorityList : [{ id: 'High', label: 'High' }, { id: 'Medium', label: 'Medium' }, { id: 'Low', label: 'Low' }])
-        .map((priority) => ({ ...priority, children: fallbackSeverities }));
+      const priorities = priorityList.map((priority) => {
+        const paired = stringOptions(mappings.filter((row) => firstStr(row, ['priority']) === priority.id), ['severity']);
+        return { ...priority, children: paired.length ? paired : severities };
+      });
 
       const rawCategories = Array.isArray(body.categories) ? body.categories : [];
       const sub1Default = stringOptions(body.subCategories1 ?? body.subcategories1 ?? body.subCategories, ['name', 'subCategory1', 'label']);
       const sub2Default = stringOptions(body.subCategories2 ?? body.subcategories2, ['name', 'subCategory2', 'label']);
-      const categories = rawCategories.map((entry) => {
-        if (typeof entry === 'string') {
-          return {
-            id: entry.trim(),
-            label: entry.trim(),
-            subcategories: sub1Default.map((sub) => ({ ...sub, children: sub2Default })),
-          };
-        }
+      const categories = Array.isArray(body.categoryMappings) ? [...new Set([
+        ...stringOptions(rawCategories, ['name', 'category', 'label', 'id']).map(({ id }) => id),
+        ...mappedCategories.keys(),
+      ])].map((id) => ({
+        id, label: id, subcategories: [...(mappedCategories.get(id) ?? new Map())].map(([sub, classes]) => ({
+          id: sub, label: sub, children: [...classes.values()],
+        })),
+      })) : rawCategories.map((entry) => {
         const row = asRecord(entry) ?? {};
-        const name = firstStr(row, ['name', 'category', 'label', 'id']);
+        const name = typeof entry === 'string' ? entry.trim() : firstStr(row, ['name', 'category', 'label', 'id']);
         const subList = row.subcategories ?? row.subCategories ?? row.children;
-        const nestedSubs = Array.isArray(subList)
-          ? (subList as unknown[]).map((sub) => {
+        const subcategories = Array.isArray(subList)
+          ? subList.map((sub) => {
             if (typeof sub === 'string') return { id: sub.trim(), label: sub.trim(), children: sub2Default };
-            const sRow = asRecord(sub) ?? {};
-            const sName = firstStr(sRow, ['name', 'subCategory1', 'label', 'id']);
-            const children = stringOptions(sRow.children ?? sRow.subCategories2, ['name', 'subCategory2', 'label']);
-            return { id: sName, label: sName, children: children.length ? children : sub2Default };
-          }).filter((s: { id: string }) => Boolean(s.id))
+            const subRow = asRecord(sub) ?? {};
+            const subName = firstStr(subRow, ['name', 'subCategory1', 'label', 'id']);
+            const children = stringOptions(subRow.children ?? subRow.subCategories2 ?? subRow.subcategories2, ['name', 'subCategory2', 'label']);
+            return { id: subName, label: subName, children };
+          }).filter((sub) => Boolean(sub.id))
           : sub1Default.map((sub) => ({ ...sub, children: sub2Default }));
-        return { id: name, label: name, subcategories: nestedSubs };
-      }).filter((c) => c.id);
+        return { id: name, label: name, subcategories };
+      }).filter((category) => category.id);
 
       const subjects = stringOptions(body.subjects, ['name', 'subject', 'label']);
       const rawAssets = asList(body.assets, ['assets', 'items']);
@@ -143,7 +162,7 @@ export function createHelpdeskService(http: HttpClient) {
       const q = (params.query ?? '').trim().toLowerCase();
       return {
         subjects,
-        categories: categories.length ? categories : [{ id: 'IT Support', label: 'IT Support', subcategories: [{ id: 'Network', label: 'Network', children: [{ id: 'VPN', label: 'VPN' }] }] }],
+        categories,
         priorities,
         requesters: stringOptions(body.requesters, ['name', 'username', 'label']),
         assets: q ? assets.filter((a) => `${a.code} ${a.label} ${a.location}`.toLowerCase().includes(q)) : assets,
@@ -190,12 +209,15 @@ export function createHelpdeskService(http: HttpClient) {
         ticketId = posInt(match?.id ?? match?.ticketId ?? match?.tId) ?? 0;
       }
       if (!ticketId) throw new AuthError('not-found');
-      const [detailRes, slaRes, assigneesRes] = await Promise.all([
+      const [detailRes, slaRes, assignees] = await Promise.all([
         http.request(ENDPOINTS.tickets.detail(ticketId), { method: 'GET', signal, token: grant.sessionToken }),
         http.request(ENDPOINTS.tickets.sla(ticketId), { method: 'GET', signal, token: grant.sessionToken })
           .catch(() => ({ status: 404, headers: {}, data: null })),
-        http.request(ENDPOINTS.tickets.assignees, { method: 'GET', signal, token: grant.sessionToken })
-          .catch(() => ({ status: 404, headers: {}, data: null })),
+        readOptionPayload(http, ENDPOINTS.tickets.assignees, { signal, token: grant.sessionToken })
+          .catch((error: unknown) => {
+            if (error instanceof AuthError && error.code === 'expired') throw error;
+            return null;
+          }),
       ]);
       if (detailRes.status === 404) throw new AuthError('not-found');
       if (detailRes.status >= 400) throw new AuthError('unavailable');
@@ -238,17 +260,18 @@ export function createHelpdeskService(http: HttpClient) {
         };
       }
 
-      const rawEngineers = asList(assigneesRes.data, ['engineers', 'assignees', 'users', 'items', 'data']);
-      const engineers: DeskChoice[] = rawEngineers.map((eng, idx) => {
-        const id = firstStr(eng, ['username', 'id', 'code'], String(idx + 1));
+      const rawEngineers = asList(assignees, ['engineers', 'assignees', 'users', 'items', 'data']);
+      const engineers = new Map<string, DeskChoice>();
+      for (const eng of rawEngineers) {
+        const id = firstStr(eng, ['username', 'id', 'code']);
         const label = firstStr(eng, ['fullname', 'name', 'label', 'username'], id);
-        return { id, label };
-      });
+        if (id && label) engineers.set(id, { id, label });
+      }
       const actions: DeskAction[] = [];
       if (base.state !== 'closed') {
         actions.push({ action: 'reply', note: 'required', file: false, people: [], incidents: [] });
-        if (engineers.length) {
-          actions.push({ action: base.assignedTo ? 'reassign' : 'assign', note: 'optional', file: false, people: engineers, incidents: [] });
+        if (engineers.size) {
+          actions.push({ action: base.assignedTo ? 'reassign' : 'assign', note: 'optional', file: false, people: [...engineers.values()], incidents: [] });
         }
         if (base.state === 'hold') {
           actions.push({ action: 'resume', note: 'optional', file: false, people: [], incidents: [] });

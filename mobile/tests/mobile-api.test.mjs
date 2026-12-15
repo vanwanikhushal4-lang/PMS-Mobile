@@ -75,10 +75,10 @@ test('Axios mobile API auth covers login, MFA verify-otp, /me, change-password, 
   });
   const client = createApiClient(config, instance);
 
-  const challenge = await client.signIn({ companyCode: 'VSPL', username: '10473', password: 'Velox@123' });
+  const challenge = await client.signIn({ companyCode: 'VSPL', username: '10473', password: 'Fixture-only-password-32' });
   assert.equal(challenge.kind, 'challenge');
   assert.equal(challenge.challengeId, 'chal.token.123');
-  assert.deepEqual(calls[0].body, { companyCode: 'vspl', username: '10473', password: 'Velox@123' });
+  assert.deepEqual(calls[0].body, { companyCode: 'vspl', username: '10473', password: 'Fixture-only-password-32' });
 
   const authed = await client.verify(challenge.challengeId, '123456');
   assert.equal(authed.kind, 'authenticated');
@@ -94,7 +94,7 @@ test('Axios mobile API auth covers login, MFA verify-otp, /me, change-password, 
   assert.equal(profile.email, 'dev@velox.test');
   assert.equal(calls[2].auth, `Bearer ${jwt}`);
 
-  await client.changePassword(authed.grant, { oldPassword: 'Velox@123', newPassword: 'Velox@456', confirmPassword: 'Velox@456' });
+  await client.changePassword(authed.grant, { oldPassword: 'Fixture-only-password-32', newPassword: 'Velox@456', confirmPassword: 'Velox@456' });
   assert.equal(calls[3].url, 'http://192.168.0.175:8080/api/mobile/auth/change-password');
 
   const sent = await client.startRecovery({ companyCode: 'VSPL', username: '10473', channel: 'email' });
@@ -154,7 +154,10 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
         return axiosOk(req, { id: 6, projectName: 'New Proj' });
       }
       if (parsed.pathname === '/api/mobile/projects/5') {
-        return axiosOk(req, { ...project, progress: { total: 3, open: 2, completed: 1, overdue: 1, blocked: 0 } });
+        return axiosOk(req, {
+          status: 'success',
+          data: { ...project, progress: { total: 3, open: 2, completed: 1, overdue: 1, blocked: 0 } },
+        });
       }
       if (parsed.pathname === '/api/mobile/projects/5/tasks') {
         return axiosOk(req, { items: [task], nextCursor: 'task-page-2' });
@@ -188,6 +191,15 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
       }
       if (parsed.pathname === '/api/mobile/tasks/16357/date-history') {
         return axiosOk(req, { startDate: '2026-12-04', endDate: '2026-12-06', history: [] });
+      }
+      if (parsed.pathname === '/api/mobile/tasks/16357/date-request') {
+        const body = JSON.parse(req.data);
+        if (body.endDate === '2026-12-12') {
+          assert.deepEqual(body, { endDate: '2026-12-12', reason: 'Due date only' });
+        } else {
+          assert.equal(body.startDate, '2026-12-05');
+        }
+        return axiosOk(req, { status: 'success' });
       }
       if (parsed.pathname === '/api/mobile/documents/requirements') {
         return axiosOk(req, [{ id: 1, rdNumber: 'RD-1', status: 'RD Pending For Approval', projectId: 5 }]);
@@ -273,6 +285,7 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
 
   await client.logProgress(grant, 16357, 'Checked API');
   await client.requestTaskDates(grant, 16357, { start: '05.12.2026', due: '10.12.2026', reason: 'Testing' });
+  await client.requestTaskDates(grant, 16357, { due: '12.12.2026', reason: 'Due date only' });
   await client.approveTaskDates(grant, 16357, 'rev');
 
   const rdDetail = await client.projectRecordDetail(grant, { scope: 'requirement', id: 5, recordId: 1 });

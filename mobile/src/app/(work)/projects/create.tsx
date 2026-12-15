@@ -10,7 +10,7 @@ import { useSession } from '../../../state/session';
 import type { TaskContext } from '../../../domain/tasks/tasks-contract';
 import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from '../../../components/reusable/Access';
 import { WorkspaceHeading } from '../../../components/reusable/Brand';
-import { CatalogPageActions, useCatalogPages } from '../../../components/reusable/CatalogPages';
+import { CatalogUnavailable, CatalogPageActions, useCatalogPages } from '../../../components/reusable/CatalogPages';
 import { Action, DetailRecord, Icon, Screen, useTypography } from '../../../components/reusable/Primitives';
 import { createThemedStyles, usePalette } from '../../../theme/theme';
 
@@ -134,12 +134,12 @@ function ProjectForm() {
     <Phase key={step} shift={shift}>
       {step < 3 && result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading SCM catalog…</Text> : null}
       {step < 3 && result.kind === 'error' ? <>
-        <FormMessage message={result.code === 'forbidden' ? 'Your account can no longer create projects.' : 'Couldn’t load the SCM catalog.'} />
-        {result.code !== 'forbidden' ? <TextAction label="Try again" onPress={reload} /> : null}
+        <CatalogUnavailable code={result.code} onRetry={reload} />
         {result.code !== 'forbidden' && (afterContext || afterFunction) ? <TextAction label="Back to first choices"
           onPress={() => { productPages.reset(); functionPages.reset(); }} /> : null}
       </> : null}
       {result.kind === 'ready' && step < 2 ? <>
+        {result.data.source === 'projects' ? <Text style={type.caption}>Choices from existing projects</Text> : null}
         <SearchField label={step === 0 ? 'Find a customer or product' : 'Find a function'} value={input}
           placeholder={step === 0 ? 'Customer, suite, or tool' : 'Function name'} onChange={setInput} testID="project-catalog-search"
           onSubmit={() => search(input)} onClear={input || term ? () => { setInput(''); search(''); } : undefined} />
@@ -162,6 +162,7 @@ function ProjectForm() {
         <Field label="Project name" value={name} onChangeText={setName} maxLength={120} autoCapitalize="sentences" testID="project-create-name" />
         <View style={styles.choices}>
           <Text accessibilityRole="header" style={styles.label}>Responsibility</Text>
+          {!result.data.responsibilities.length ? <Text style={type.body}>No responsibilities are available.</Text> : null}
           {result.data.responsibilities.map((item) => <Pressable key={item} accessibilityRole="radio"
             accessibilityState={{ checked: item === responsibility }} onPress={() => setResponsibility(item)}
             style={({ pressed }) => [styles.choice, item === responsibility && styles.active, pressed && styles.pressed]}>

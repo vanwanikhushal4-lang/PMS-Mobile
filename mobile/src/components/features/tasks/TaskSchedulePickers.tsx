@@ -1,0 +1,180 @@
+import { useState } from 'react';
+import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
+import { clockLabel, scheduleLabel, taskDay, type PickerTime } from '../../../domain/projects/project-schedule';
+import { createThemedStyles, usePalette } from '../../../theme/theme';
+import { Phase, TextAction } from '../../reusable/Access';
+import { Action, Icon, useTypography } from '../../reusable/Primitives';
+
+type PickerFieldProps = {
+  label: string; testID: string; expanded: boolean; disabled?: boolean; toggle: () => void;
+};
+
+const dayMs = 86_400_000;
+const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' });
+const shortWeekday = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
+const weekdays = Array.from({ length: 7 }, (_, index) => shortWeekday.format(Date.UTC(2023, 0, index + 1)));
+const hours = Array.from({ length: 12 }, (_, index) => index + 1);
+const minutes = Array.from({ length: 60 }, (_, index) => index);
+
+export function TaskDatePicker({ value, near, onSelect, ...field }: PickerFieldProps & {
+  value: string; near?: string; onSelect: (value: string) => void;
+}) {
+  const day = taskDay(value);
+  return <>
+    <PickerButton {...field} value={day === null ? 'Choose a date' : scheduleLabel(day, true)} />
+    {field.expanded ? <Calendar value={value} near={near} testID={field.testID} onSelect={onSelect} /> : null}
+  </>;
+}
+
+export function TaskTimePicker({ value, onSelect, cancel, ...field }: PickerFieldProps & {
+  value: PickerTime | null; onSelect: (value: PickerTime) => void; cancel: () => void;
+}) {
+  return <>
+    <PickerButton {...field} value={value ? clockLabel(value) : 'Choose a time'} />
+    {field.expanded ? <TimeOptions value={value} testID={field.testID} onSelect={onSelect} cancel={cancel} /> : null}
+  </>;
+}
+
+function PickerButton({ label, testID, expanded, disabled, toggle, value }: PickerFieldProps & { value: string }) {
+  const styles = useStyles();
+  const type = useTypography();
+  const color = usePalette();
+  return <View style={styles.field}>
+    <Text style={styles.label}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: value }}
+      accessibilityState={{ expanded, disabled }} disabled={disabled} testID={testID} onPress={() => {
+        Keyboard.dismiss();
+        toggle();
+      }} style={({ pressed }) => [styles.trigger, expanded && styles.open, pressed && styles.pressed]}>
+      <Text style={type.body}>{value}</Text>
+      <View style={expanded ? styles.indicatorOpen : styles.indicator}><Icon name="arrow" size={15} tint={color.blue} /></View>
+    </Pressable>
+  </View>;
+}
+
+function Calendar({ value, near, testID, onSelect }: {
+  value: string; near?: string; testID: string; onSelect: (value: string) => void;
+}) {
+  const styles = useStyles();
+  const type = useTypography();
+  const selected = taskDay(value);
+  const [month, setMonth] = useState(() => {
+    const today = new Date();
+    const reference = selected ?? taskDay(near ?? '');
+    const date = reference === null ? new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) : new Date(reference * dayMs);
+    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+  });
+  const first = new Date(month);
+  const year = first.getUTCFullYear();
+  const monthIndex = first.getUTCMonth();
+  const offset = first.getUTCDay();
+  const length = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const rows = Math.ceil((offset + length) / 7);
+  function move(delta: number) {
+    const next = new Date(Date.UTC(year, monthIndex + delta, 1));
+    if (next.getUTCFullYear() >= 1000 && next.getUTCFullYear() <= 9999) setMonth(next.valueOf());
+  }
+  return <Phase shift={10}><View style={styles.panel}>
+    <View style={styles.monthBar}>
+      <TextAction label="Previous" accessibilityLabel="Previous month" testID={testID + '-previous-month'} onPress={() => move(-1)} />
+      <Text style={styles.label} accessibilityLiveRegion="polite">{monthLabel.format(first)}</Text>
+      <TextAction label="Next" accessibilityLabel="Next month" testID={testID + '-next-month'} onPress={() => move(1)} />
+    </View>
+    <View style={styles.week} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {weekdays.map((day) => <Text key={day} style={[type.caption, styles.weekday]}>{day}</Text>)}
+    </View>
+    <Phase key={month} shift={8}>
+      <View>
+        {Array.from({ length: rows }, (_, week) => <View key={week} style={styles.week}>
+          {Array.from({ length: 7 }, (_, column) => {
+            const date = week * 7 + column - offset + 1;
+            if (date < 1 || date > length) return <View key={column} style={styles.day} />;
+            const instant = Date.UTC(year, monthIndex, date);
+            const iso = new Date(instant).toISOString().slice(0, 10);
+            const active = instant / dayMs === selected;
+            return <Pressable key={column} accessibilityRole="button" accessibilityLabel={longDate.format(instant)}
+              accessibilityState={{ selected: active }} testID={testID + '-' + iso} onPress={() => onSelect(iso)}
+              style={({ pressed }) => [styles.day, active && styles.chosen, pressed && styles.pressed]}>
+              <Text style={active ? styles.selectedText : type.body}>{date}</Text>
+            </Pressable>;
+          })}
+        </View>)}
+      </View>
+    </Phase>
+  </View></Phase>;
+}
+
+function TimeOptions({ value, testID, onSelect, cancel }: {
+  value: PickerTime | null; testID: string; onSelect: (value: PickerTime) => void; cancel: () => void;
+}) {
+  const styles = useStyles();
+  const [time, setTime] = useState<PickerTime>(value ?? { hour: 9, minute: 0, period: 'AM' });
+  return <Phase shift={10}><View style={styles.panel}>
+    <Text accessibilityLiveRegion="polite" style={styles.time} testID={testID + '-preview'}>{clockLabel(time)}</Text>
+    <View style={styles.columns}>
+      <TimeColumn label="Hour" options={hours} value={time.hour} testID={testID + '-hour'}
+        onSelect={(hour) => setTime((previous) => ({ ...previous, hour }))} />
+      <TimeColumn label="Minute" options={minutes} value={time.minute} testID={testID + '-minute'}
+        onSelect={(minute) => setTime((previous) => ({ ...previous, minute }))} />
+      <View style={styles.column}>
+        <Text style={styles.label}>AM / PM</Text>
+        <View style={styles.period}>
+          {(['AM', 'PM'] as const).map((period) => <TimeChoice key={period} label={period} selected={period === time.period}
+            testID={testID + '-' + period} onPress={() => setTime((previous) => ({ ...previous, period }))} />)}
+        </View>
+      </View>
+    </View>
+    <Action label="Set time" icon="check" testID={testID + '-confirm'} onPress={() => onSelect(time)} />
+    <TextAction label="Cancel time" onPress={cancel} />
+  </View></Phase>;
+}
+
+function TimeColumn({ label, options, value, testID, onSelect }: {
+  label: 'Hour' | 'Minute'; options: number[]; value: number; testID: string; onSelect: (value: number) => void;
+}) {
+  const styles = useStyles();
+  const [initialIndex] = useState(() => Math.max(0, options.indexOf(value) - 1));
+  return <View style={styles.column}>
+    <Text style={styles.label}>{label}</Text>
+    <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={styles.wheel}
+      testID={testID} accessibilityLabel={label} contentOffset={{ x: 0, y: initialIndex * 44 }}
+      snapToInterval={44} decelerationRate="fast" persistentScrollbar>
+      {options.map((option) => <TimeChoice key={option} label={label === 'Minute' ? String(option).padStart(2, '0') : String(option)}
+        selected={value === option} testID={`${testID}-${option}`} onPress={() => onSelect(option)} />)}
+    </ScrollView>
+  </View>;
+}
+
+function TimeChoice({ label, selected, testID, onPress }: { label: string; selected: boolean; testID: string; onPress: () => void }) {
+  const styles = useStyles();
+  const type = useTypography();
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} testID={testID} onPress={onPress}
+    style={({ pressed }) => [styles.timeCell, selected && styles.chosen, pressed && styles.pressed]}>
+    <Text style={selected ? styles.selectedText : type.body}>{label}</Text>
+  </Pressable>;
+}
+
+const useStyles = createThemedStyles((color) => ({
+  field: { gap: 7 },
+  label: { color: color.text, fontSize: 14, fontWeight: '600' },
+  trigger: { minHeight: 50, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: color.edge, backgroundColor: color.panel,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  indicator: { transform: [{ rotate: '90deg' }] },
+  indicatorOpen: { transform: [{ rotate: '-90deg' }] },
+  open: { borderColor: color.blue, backgroundColor: color.accentSurface },
+  panel: { gap: 10, padding: 9, borderRadius: 14, backgroundColor: color.panel, borderColor: color.edge, borderWidth: 1 },
+  week: { flexDirection: 'row' },
+  weekday: { flex: 1, textAlign: 'center' },
+  monthBar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' },
+  day: { flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 8 },
+  time: { fontSize: 24, fontWeight: '600', fontVariant: ['tabular-nums'], color: color.text, textAlign: 'center' },
+  columns: { flexDirection: 'row', gap: 8 },
+  column: { flex: 1, alignItems: 'stretch', gap: 6 },
+  wheel: { height: 132 },
+  period: { gap: 2 },
+  timeCell: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 8 },
+  chosen: { backgroundColor: color.accentSurface },
+  selectedText: { color: color.blue, fontSize: 16, fontWeight: '700' },
+  pressed: { opacity: 0.7 },
+}));

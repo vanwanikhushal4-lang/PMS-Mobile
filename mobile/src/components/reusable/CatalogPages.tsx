@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { TextAction } from './Access';
 import { useTypography } from './Primitives';
+import type { AuthError } from '../../domain/errors';
 
 export function useCatalogPages() {
   const [cursors, setCursors] = useState<string[]>([]);
@@ -33,4 +34,18 @@ export function CatalogPageActions({ pages, next, more, searchHint, onChange }: 
   </>;
 }
 
-const styles = StyleSheet.create({ actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 } });
+export function CatalogUnavailable({ code, onRetry }: { code?: AuthError['code']; onRetry: () => void }) {
+  const type = useTypography();
+  const message = code === 'forbidden' ? 'Your account has no access to these choices.'
+    : code === 'not-found' ? 'These choices are unavailable on this server.'
+      : 'Choices are temporarily unavailable.';
+  return <View style={styles.status}>
+    <Text style={type.body} accessibilityLiveRegion="polite">{message}</Text>
+    {code !== 'forbidden' ? <TextAction label="Reload choices" onPress={onRetry} /> : null}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  status: { gap: 8 },
+});
