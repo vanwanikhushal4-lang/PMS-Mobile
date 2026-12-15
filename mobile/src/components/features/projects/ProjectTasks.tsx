@@ -5,6 +5,7 @@ import type { Grant } from '../../../domain/auth/auth.contract';
 import { apiClient as authClient } from '../../../services/api/client';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { scheduleLabel, taskDueLabel, taskSchedule } from '../../../domain/projects/project-schedule';
+import { teamAccess, type TeamMember } from '../../../domain/projects/team-contract';
 import { useSession } from '../../../state/session';
 import type { AssignedTask } from '../../../domain/tasks/tasks-contract';
 import { FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
@@ -38,15 +39,18 @@ function taskName(task: AssignedTask) {
   return task.module || 'Task ' + task.id;
 }
 
-export function ProjectTasks({ id, projectName, view, shift, onProjectChanged }: {
+export function ProjectTasks({ id, projectName, view, shift, onProjectChanged, assignee, clearAssignee, canAssignTasks }: {
   id: number; projectName: string; view: TaskView | null; shift: number; onProjectChanged: () => void;
+  assignee?: TeamMember | null; clearAssignee?: () => void;
+  canAssignTasks?: boolean;
 }) {
   const styles = useStyles();
   const type = useTypography();
   const { state } = useSession();
   const reduced = useReducedMotion();
-  const canCreate = state.kind === 'active' && state.session.identity.capabilities.includes('tasks.create');
-  const canBatch = state.kind === 'active' && state.session.identity.capabilities.includes('tasks.create-batch');
+  const usesProjectScope = state.kind === 'active' && state.session.identity.capabilities.includes(teamAccess.project);
+  const canCreate = usesProjectScope && canAssignTasks === true;
+  const canBatch = state.kind === 'active' && canCreate && state.session.identity.capabilities.includes('tasks.create-batch');
   const [creating, setCreating] = useState<'single' | 'batch' | null>(null);
   const [input, setInput] = useState('');
   const [term, setTerm] = useState('');
@@ -56,8 +60,8 @@ export function ProjectTasks({ id, projectName, view, shift, onProjectChanged }:
   const after = cursors.at(-1);
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
     if (!authClient) return Promise.reject(new AuthError('unavailable'));
-    return authClient.projectTasks(grant, id, { query: term, after }, signal);
-  }, [after, id, term]);
+    return authClient.projectTasks(grant, id, { query: term, after, assigneeId: assignee?.id }, signal);
+  }, [after, assignee?.id, id, term]);
   const { result, lastReady, reload } = useProtectedRead(read);
   const data = result.kind === 'ready' ? result.data : null;
   const connected = !!data || (result.kind === 'loading' && !!lastReady);
@@ -84,6 +88,10 @@ export function ProjectTasks({ id, projectName, view, shift, onProjectChanged }:
   if (!view) return null;
 
   return <View style={styles.pane}>
+    {assignee ? <View style={styles.taskHeading}>
+      <Text accessibilityRole="header" style={styles.taskTitle}>{'Tasks for ' + assignee.name}</Text>
+      <TextAction label="Show all project tasks" onPress={() => clearAssignee?.()} />
+    </View> : null}
     {canCreate && connected ? <Action label="Assign task" testID="open-create-task" onPress={() => {
       setConfirmation('');
       setCreating('single');
@@ -101,7 +109,8 @@ export function ProjectTasks({ id, projectName, view, shift, onProjectChanged }:
     </> : null}
     {data ? <Phase key={view + ':' + (after ?? 'first') + ':' + term} shift={shift}>
       {data.items.length === 0 ? <View style={styles.empty}>
-        <Text style={type.body}>{term ? 'No tasks match your search.' : 'No tasks are linked to this project for your account.'}</Text>
+        <Text style={type.body}>{term ? 'No tasks match your search.' : assignee ? 'No tasks for this employee in this project.'
+          : 'No tasks are linked to this project for your account.'}</Text>
       </View> : view === 'board' ? <Board tasks={data.items} open={open} />
         : view === 'timeline' ? <Timeline tasks={data.items} open={open} />
           : <View style={styles.register}>{data.items.map((task) => <TaskButton key={task.id} task={task} open={open} />)}</View>}
@@ -113,7 +122,7 @@ export function ProjectTasks({ id, projectName, view, shift, onProjectChanged }:
         }} /> : null}
       </View> : null}
     </Phase> : null}
-    {selectedTask ? <TaskDetails task={selectedTask} close={() => setSelected(null)}
+    {selectedTask ? <TaskDetails task={selectedTask} projectId={id} close={() => setSelected(null)}
       onChanged={(message) => { setSelected(null); setConfirmation(message); reload(); onProjectChanged(); }} /> : null}
     {(creating === 'single' && canCreate) || (creating === 'batch' && canBatch)
       ? <Modal visible transparent animationType={reduced ? 'none' : 'slide'} onRequestClose={() => {
@@ -226,7 +235,7 @@ function Timeline({ tasks, open }: { tasks: AssignedTask[]; open: (task: Assigne
   </>;
 }
 
-function TaskDetails({ task, close, onChanged }: { task: AssignedTask; close: () => void; onChanged: (message: string) => void }) {
+function TaskDetails({ task, projectId, close, onChanged }: { task: AssignedTask; projectId: number; close: () => void; onChanged: (message: string) => void }) {
   const styles = useStyles();
   const type = useTypography();
   const reduced = useReducedMotion();
@@ -248,7 +257,7 @@ function TaskDetails({ task, close, onChanged }: { task: AssignedTask; close: ()
           {task.description ? <Text style={type.body}>{task.description}</Text> : null}
           {task.dateAccess ? <TaskDatePanel id={task.id}
             onChanged={(action) => onChanged(action === 'request' ? 'Date request sent' : 'Dates approved')} /> : null}
-          {task.reassignable ? <TaskReassignment id={task.id} onDone={() => onChanged('Task reassigned')} /> : null}
+          {task.reassignable ? <TaskReassignment id={task.id} projectId={projectId} onDone={() => onChanged('Task reassigned')} /> : null}
           <TaskCompletionPanel id={task.id} onChanged={onChanged} />
           {task.workLog ? <TaskWorkLog id={task.id} /> : null}
           <TaskRecordDetails task={task} datesInPanel={task.dateAccess} showStatus />

@@ -8,6 +8,8 @@ import { submissionKey } from '../../../../../domain/common/parsers';
 import { apiClient as authClient } from '../../../../../services/api/client';
 import { apiConfig as authConfig } from '../../../../../config/env';
 import { kickoffGroups, kickoffMaxFile, validKickoffFilename, validKickoffTime, type KickoffDraft, type KickoffGroup } from '../../../../../domain/projects/kickoff-contract';
+import { employeeChoiceScope } from '../../../../../domain/projects/team-contract';
+import { isManagingDirector } from '../../../../../domain/auth/capabilities';
 import { scheduleKickoff } from '../../../../../services/files/file-transfer';
 import { useProtectedRead } from '../../../../../state/useProtectedRead';
 import { useSession } from '../../../../../state/session';
@@ -46,6 +48,8 @@ export default function KickoffScheduleScreen() {
   const params = useLocalSearchParams<{ id: string; recordId: string }>();
   const id = routeId(params.id), recordId = routeId(params.recordId);
   const { state, expire } = useSession();
+  const choices = employeeChoiceScope(state.kind === 'active' ? state.session.identity : null);
+  const isMd = state.kind === 'active' && isManagingDirector(state.session.identity.role);
   const [term, setTerm] = useState('');
   const [search, setSearch] = useState('');
   const [group, setGroup] = useState<KickoffGroup>('heads');
@@ -65,11 +69,11 @@ export default function KickoffScheduleScreen() {
   useEffect(() => () => pending.current?.abort(), []);
 
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
-    if (!id || !recordId) return Promise.reject(new AuthError('not-found'));
-    return authClient ? authClient.kickoffOptions(grant, { id, recordId }, term, signal) : Promise.reject(new AuthError('unavailable'));
-  }, [id, recordId, term]);
+    if (!id || !recordId || !choices) return Promise.reject(new AuthError('not-found'));
+    return authClient ? authClient.kickoffOptions(grant, { id, recordId, teamChoices: choices === 'team', isMd }, term, signal) : Promise.reject(new AuthError('unavailable'));
+  }, [choices, id, isMd, recordId, term]);
   const { result, lastReady, reload } = useProtectedRead(read);
-  const options = result.kind === 'ready' ? result.data : lastReady;
+  const options = choices ? (result.kind === 'ready' ? result.data : lastReady) : null;
 
   function back() {
     if (router.canGoBack()) router.back();
@@ -113,6 +117,7 @@ export default function KickoffScheduleScreen() {
       const meetingId = await scheduleKickoff(grant, draft, agenda, plan, request.signal, {
         purchaseOrder: options.purchaseOrder,
         understanding: options.understanding,
+        useEmployeeIds: choices === 'team',
       });
       if (!request.signal.aborted) router.replace({ pathname: '/projects/[id]/records/[scope]/[recordId]', params: { id, scope: 'kickoff', recordId: meetingId } });
     } catch (failure) {
@@ -130,7 +135,7 @@ export default function KickoffScheduleScreen() {
     <View style={styles.page}>
       <Text accessibilityRole="header" style={type.title}>Schedule kickoff</Text>
       {result.kind === 'error' ? <>
-        <FormMessage message={result.code === 'forbidden' || result.code === 'not-found'
+        <FormMessage message={!choices ? 'Scoped participant choices are unavailable on this server.' : result.code === 'forbidden' || result.code === 'not-found'
           ? 'This approved document or its purchase order is unavailable for scheduling.' : 'Couldn’t load the kickoff form.'} />
         {result.code !== 'forbidden' && result.code !== 'not-found' ? <TextAction label="Try again" onPress={reload} /> : null}
       </> : null}

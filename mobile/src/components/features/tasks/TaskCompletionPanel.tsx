@@ -23,9 +23,12 @@ export function TaskCompletionPanel({ id, onChanged }: { id: number; onChanged?:
   const [feedback, setFeedback] = useState('');
   const [retryKey, setRetryKey] = useState<string | null>(null);
   const read = useCallback((grant: Grant, signal: AbortSignal) =>
-    apiClient?.task(grant, id, signal).then((task) => task.completion) ?? Promise.reject(new AuthError('unavailable')), [id]);
+    apiClient?.task(grant, id, signal) ?? Promise.reject(new AuthError('unavailable')), [id]);
   const { result, lastReady, reload } = useProtectedRead(read);
-  const completion = result.kind === 'ready' ? result.data : result.kind === 'loading' ? lastReady : null;
+  const task = result.kind === 'ready' ? result.data : result.kind === 'loading' ? lastReady : null;
+  const completion = task?.completion;
+  const recordedStatus = task && !completion ? task.status : null;
+  const closed = recordedStatus !== null && /^(completed|closed)$/i.test(recordedStatus.trim());
   const editable = result.kind === 'ready' && !!completion;
   const active = editable && confirmation?.revision === completion.revision ? confirmation : null;
   const canSubmit = editable && completion.canSubmit;
@@ -45,13 +48,13 @@ export function TaskCompletionPanel({ id, onChanged }: { id: number; onChanged?:
   function save() {
     if (!apiClient || !active || (active.action === 'submit' ? !canSubmit : !canReview)) return;
     const reason = note.trim();
-    if (active.action === 'return' && !reason) { operation.setMessage('Enter what the Developer needs to change.'); return; }
+    if (active.action === 'return' && !reason) { operation.setMessage('Enter what the assigned employee needs to change.'); return; }
     const client = apiClient;
     const { action, revision, key } = active;
     void operation.run((grant, signal) => action === 'submit'
       ? client.submitCompletion(grant, id, revision, key, signal)
       : client.decideCompletion(grant, id, revision, action, reason, key, signal), (updated) => {
-      const message = action === 'submit' ? 'Submitted to the Team Lead' : action === 'return' ? 'Returned to the Developer'
+      const message = action === 'submit' ? 'Submitted to the Team Lead' : action === 'return' ? 'Returned to the assigned employee'
         : updated.stage === 'MANAGER_REVIEW' ? 'Team Lead approved. Sent to the Reporting Manager.' : 'Task approved and completed';
       setConfirmation(null);
       setFeedback(message);
@@ -70,12 +73,16 @@ export function TaskCompletionPanel({ id, onChanged }: { id: number; onChanged?:
     <Text accessibilityRole="header" style={styles.title}>Completion</Text>
     {feedback ? <Text accessibilityLiveRegion="polite" style={styles.success}>{feedback}</Text> : null}
     {operation.message ? <FormMessage message={operation.message} /> : null}
-    {result.kind === 'loading' && !completion ? <Text style={type.caption}>Loading completion status…</Text> : null}
+    {result.kind === 'loading' && !task ? <Text style={type.caption}>Loading completion status…</Text> : null}
     {result.kind === 'error' ? <>
       <FormMessage message={result.code === 'forbidden' ? 'Completion details are unavailable to your account.' : 'Couldn’t load completion details.'} />
       {result.code !== 'forbidden' ? <TextAction label="Try again" onPress={reload} /> : null}
     </> : null}
-    {result.kind === 'ready' && !completion ? <Text style={type.caption}>Completion approvals are unavailable on this server for this task.</Text> : null}
+    {recordedStatus ? <>
+      <Text style={closed ? styles.success : styles.status} accessibilityLiveRegion="polite">{recordedStatus}</Text>
+      {!closed && result.kind === 'ready' ?
+        <Text style={type.caption}>Approval actions are unavailable for this task.</Text> : null}
+    </> : null}
     {completion ? <CompletionTimeline completion={completion} /> : null}
     {active ? <Phase key={active.action} shift={10}>
       {active.action === 'return' ? <Field label="Changes needed" value={note} onChangeText={setNote}
@@ -84,7 +91,7 @@ export function TaskCompletionPanel({ id, onChanged }: { id: number; onChanged?:
           : managerReviewNext ? 'Send this task to the Reporting Manager for final approval.'
             : 'Confirm the work is complete.'}</Text>}
       <Action label={retrying ? 'Retry' : active.action === 'submit' ? 'Confirm and submit'
-        : active.action === 'return' ? 'Return to Developer' : 'Confirm approval'} icon="check"
+        : active.action === 'return' ? 'Return to assignee' : 'Confirm approval'} icon="check"
         onPress={save} busy={operation.busy} testID="completion-confirm" />
       <TextAction label="Cancel" disabled={operation.busy} onPress={() => {
         setConfirmation(null);
@@ -105,7 +112,7 @@ export function CompletionTimeline({ completion }: { completion: TaskCompletion 
   const styles = useStyles();
   const type = useTypography();
   const events: [string, CompletionEvent | null][] = [
-    ['Developer submitted', completion.submitted],
+    ['Assignee submitted', completion.submitted],
     ['Team Lead approved', completion.leadApproval],
     ['Reporting Manager approved', completion.managerApproval],
     ['Changes requested', completion.returned],

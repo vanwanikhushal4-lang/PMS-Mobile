@@ -69,3 +69,27 @@ test('sign-in validates JWT/identity, persists scoped grants, and handles HTTP a
   await assert.rejects(() => makeClient(503, {}).profile(grant), { code: 'unavailable' });
   await assert.rejects(() => makeClient(500, {}).signOut(grant), { code: 'unavailable' });
 });
+
+test('profile uses the dedicated endpoint and falls back to me on older deployments', async () => {
+  const config = resolveApiConfig('https://scm.test');
+  const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };
+  for (const profileStatus of [200, 404]) {
+    const paths = [];
+    const client = createApiClient(config, createAxios({
+      adapter: async (request) => {
+        const path = new URL(request.url).pathname;
+        paths.push(path);
+        const isProfile = path.endsWith('/profile');
+        const status = isProfile ? profileStatus : 200;
+        const data = isProfile ? { email: 'developer@example.test', branch: 'HQ' } : { branch: 'HQ' };
+        return { data, status, statusText: String(status), headers: {}, config: request };
+      },
+    }));
+    const profile = await client.profile(grant);
+    assert.equal(profile.branch, 'HQ');
+    assert.equal(profile.email, profileStatus === 200 ? 'developer@example.test' : '');
+    assert.deepEqual(paths, profileStatus === 200
+      ? ['/api/mobile/auth/profile']
+      : ['/api/mobile/auth/profile', '/api/mobile/auth/me']);
+  }
+});

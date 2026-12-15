@@ -1,6 +1,8 @@
 # PMS backend handoff for projects, tasks, and reporting lines
 
-## Message for the backend team
+This document records the earlier audit and proposed API. Use the [current project team and overdue escalation handoff](backend-project-team-visibility-handoff.md) for implementation and staging acceptance. It defines the MD-only company roster and routes overdue alerts to the Team Lead on day 1, Project Manager on day 2, and MD on day 3.
+
+## Original proposal for the backend team
 
 > In the Velox Spring Boot backend, please connect each project task to its exact project and each assignment to a stable employee account. A Project Manager should be able to create a project, assign a task from it, and see progress for that project. The assignee should see the task in My work with the project name. Managers also need a Team roster and direct-report count from the employee directory, including people who have zero tasks. After a missed deadline, notify the assignee in the app and by email, then escalate to the Team Lead on day 1, the Reporting Manager on day 2, and Admin on day 3.
 >
@@ -29,14 +31,14 @@ The mobile client from the local `Khushal-V1` checkout based on `db3267e` was te
 - **Progress.** For users with full project access, return counts for total, open, completed, overdue, and blocked tasks. Calculate completion as completed divided by total, excluding cancelled tasks. Return the counts and a null completion percentage for an empty project. Open includes blocked or overdue tasks, so those are overlapping counts. Scope any assignee-facing counts to tasks the caller can see. Update only the linked project on completion or reassignment and preserve audit history.
 - **Dates and retries.** Keep task status separate from date-request status. Pending and rejected revisions leave the task in the active queue and keep the effective deadline. Approval records who decided, the old and new deadlines, and the decision time, then invalidates the old escalation schedule. Use an `Idempotency-Key` header scoped to the company and actor. Create retries with the same key and payload return the same stored task. Conflicting retries or stale updates return a documented conflict response.
 
-## 2. Manager’s Team roster
+## 2. Direct reports in the original proposal
 
 - Use the authoritative employee reporting relationship to return active direct reports for the signed-in manager within the current company. Reconcile legacy `REPORTING_TO_MANAGER` values to stable employee IDs before using them for access or escalation.
 - Return `directReportCount` across the entire roster and a paged list with each employee’s ID, name, designation, and department. Include employees with zero tasks. Keep the full roster count stable across pages and name filters. The default scope is one level of direct reports.
 - Keep reporting lines, project membership, project Team Lead, and assignment creator as separate relationships. A project lead can coordinate tasks without being the employee’s Reporting Manager. An assigned-by-me task list stays available as a work queue.
 - Update the Team roster when the directory assignment changes. Advertise `users.direct-reports.read` for accounts with roster access, including managers whose job title differs from their reporting responsibility. Any wider reporting scope for MD, Admin, or HR requires an explicit grant and defined company access.
 
-## 3. Overdue notifications
+## 3. Overdue notifications in the original proposal
 
 Use the effective due time, with an explicit offset or UTC instant. The backend scheduler runs independently of the app.
 
@@ -67,7 +69,7 @@ Use the effective due time, with an explicit offset or UTC instant. The backend 
 - Daily work is for the manager’s direct reports. For the selected company-local day, include tasks with a progress note, Developer submission, or approval event on that day. Return the current status, the author and time for each approval, and the day’s work notes. Include Team Lead approval with a pending Reporting Manager decision when applicable, even if the Developer submitted on a different day.
 - Include `completion` on approval-managed task list and detail records. Use `stage` with `OPEN`, `LEAD_REVIEW`, `MANAGER_REVIEW`, `COMPLETED`, or `CHANGES_REQUESTED`. Include `revision`, `managerRequired`, `canSubmit`, and `canReview`. Each of `submitted`, `leadApproval`, `managerApproval`, and `returned` is null or an object with `by` (display name), `at` (ISO timestamp with offset), and optional `note`. Keep internal actor IDs in the audit trail.
 
-## API changes
+## Original API proposals
 
 Paths below are relative to `/api/mobile`. Reuse the existing login, catalog, and work-log flows. Route shapes marked **new** can be folded into an equivalent existing route where the same contract is available. [Project controller](https://github.com/Veloxsolutions/PMS_mobile_app/blob/60ae956536d270459fb6ca2de3b6965ff7c95203/src/main/java/com/velox/itsm/api/MobileProjectController.java) · [Task controller](https://github.com/Veloxsolutions/PMS_mobile_app/blob/60ae956536d270459fb6ca2de3b6965ff7c95203/src/main/java/com/velox/itsm/api/MobileTaskController.java)
 
@@ -118,7 +120,7 @@ Example `POST /tasks` request and persisted response fields. Agree on the final 
 2. Backfill project and directory links from authoritative IDs or a verified mapping. Put ambiguous matches and unresolved manager values in a reconciliation report for review. Preserve genuine standalone tasks. Report exact matches, unresolved legacy records, and standalone tasks separately by company.
 3. Verify staging MySQL before enabling ID-based project counts and automatic reminders. Replay existing JSP task creation, assignment, completion, and date updates against records also used by mobile. Confirm the rollout, rollback, and reconciliation steps. Begin the reminder rollout with staged delivery and an explicit policy for already-overdue legacy tasks.
 
-## Staging acceptance
+## Original staging checks
 
 | Check | Expected result |
 | --- | --- |
@@ -134,7 +136,7 @@ Example `POST /tasks` request and persisted response fields. Agree on the final 
 
 Share the staging HTTPS base and health URL, deployed SHA, migration revision and reconciliation counts, API examples, and test results. Include a Project Manager, Developer, Team Lead, Admin, and an account from a second company. Seed a manager with direct reports who have zero assignments. Send credentials through the team’s private channel.
 
-## Decisions to confirm before enabling the schedule
+## Decisions listed in the original proposal
 
 - **Working calendar.** Confirm calendar days or business days, company timezone, the time of day for each escalation, weekends, holidays, and how to interpret legacy date-only deadlines. Business days in the company timezone are the proposed default.
 - **Supervisors.** Confirm channels for leads, managers, and Admin, the designated Admin recipient and fallback, and duplicate handling when the same person holds multiple roles. Confirm the lead for standalone tasks.

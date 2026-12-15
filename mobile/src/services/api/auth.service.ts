@@ -127,7 +127,11 @@ export function createAuthService(http: HttpClient) {
 
     async profile(grant: Grant, signal?: AbortSignal): Promise<Profile> {
       if (grant.expiresAt <= Date.now() || !validMobileToken(grant.sessionToken)) throw new AuthError('expired');
-      const { status, data } = await http.request(ENDPOINTS.auth.me, { method: 'GET', signal, token: grant.sessionToken });
+      const options = { method: 'GET' as const, signal, token: grant.sessionToken };
+      const profile = await http.request(ENDPOINTS.auth.profile, options);
+      const { status, data } = profile.status === 404
+        ? await http.request(ENDPOINTS.auth.me, options)
+        : profile;
       if (status >= 400) throw new AuthError(status === 404 ? 'unavailable' : 'bad-response');
       const item = asRecord(data);
       if (!item) throw new AuthError('bad-response');

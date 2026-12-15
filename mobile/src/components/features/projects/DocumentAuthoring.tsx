@@ -1,4 +1,4 @@
-import { CatalogUnavailable } from '../../reusable/CatalogPages';
+import { CatalogPageActions, CatalogUnavailable, useCatalogPages } from '../../reusable/CatalogPages';
 import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
@@ -11,6 +11,7 @@ import { documentFields, documentFiles, validDocumentFields, type DocumentLink, 
 import { uploadProjectDocument, type DocumentUploads } from '../../../services/files/file-transfer';
 import { kickoffMaxFile, validKickoffFilename } from '../../../domain/projects/kickoff-contract';
 import type { DocumentReviewScope } from '../../../domain/projects/projects-contract';
+import { employeeChoiceScope } from '../../../domain/projects/team-contract';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { useSession } from '../../../state/session';
 import { AccessRail, Field, FormMessage, Phase, SearchField, TextAction } from '../../reusable/Access';
@@ -21,17 +22,21 @@ export function DocumentAuthoring({ id, scope, recordId, onSave }: {
   id: number; scope: DocumentReviewScope; recordId?: number; onSave: (id: number) => void;
 }) {
   const type = useTypography();
+  const { state } = useSession();
+  const choices = employeeChoiceScope(state.kind === 'active' ? state.session.identity : null);
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const [pages, setPages] = useState<number[]>([]);
   const [selected, setSelected] = useState<{ link: DocumentLink; options: DocumentOptions } | null>(null);
   const before = pages.at(-1);
-  const read = useCallback((grant: Grant, signal: AbortSignal) =>
-    authClient ? authClient.documentOptions(grant, id, scope, { recordId, query: query || undefined, before }, signal)
-      : Promise.reject(new AuthError('unavailable')), [id, scope, recordId, query, before]);
+  const read = useCallback((grant: Grant, signal: AbortSignal) => {
+    if (!choices) return Promise.reject(new AuthError('not-found'));
+    return authClient ? authClient.documentOptions(grant, id, scope, { recordId, query: query || undefined, before, teamChoices: choices === 'team' }, signal)
+      : Promise.reject(new AuthError('unavailable'));
+  }, [before, choices, id, query, recordId, scope]);
   const { result, reload } = useProtectedRead(read);
 
-  if (selected) return <Editor id={id} scope={scope} recordId={recordId} {...selected}
+  if (selected && choices) return <Editor id={id} scope={scope} recordId={recordId} {...selected}
     onBack={() => { setSelected(null); reload(); }} onSave={onSave} />;
   return <Phase shift={10}>
     {!recordId ? <SearchField label={scope === 'requirement' ? 'Search linked purchase orders' : 'Search linked requirements'} placeholder="Reference"
@@ -39,9 +44,8 @@ export function DocumentAuthoring({ id, scope, recordId, onSave }: {
         Keyboard.dismiss(); setQuery(input.trim()); setPages([]);
       }} /> : null}
     {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading document options…</Text> : null}
-    {result.kind === 'error' ? <>
-      <CatalogUnavailable code={result.code} onRetry={reload} />
-    </> : null}
+    {result.kind === 'error' ? choices ? <CatalogUnavailable code={result.code} onRetry={reload} />
+      : <FormMessage message="Scoped employee choices are unavailable on this server." /> : null}
     {result.kind === 'ready' ? <Phase key={query + ':' + before} shift={10}>
       {result.data.links.length ? result.data.links.map((link) => <Action key={link.id}
         label={recordId ? 'Open revision for ' + link.reference : link.reference} secondary testID={`document-link-${link.id}`}
@@ -73,8 +77,25 @@ function Editor({ id, scope, link, options, recordId, onBack, onSave }: {
   const [stale, setStale] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [requestKey] = useState(submissionKey);
-  const missingLead = leadId !== null && !options.leads.some(({ id }) => id === leadId);
-  const missingDevelopers = developerIds.filter((selectedId) => !options.developers.some(({ id }) => id === selectedId));
+  const { peopleNext } = options;
+  const scopedPeople = peopleNext !== undefined;
+  const [peopleInput, setPeopleInput] = useState('');
+  const [peopleQuery, setPeopleQuery] = useState('');
+  const peoplePages = useCatalogPages();
+  const after = peoplePages.after;
+  const readPeople = useCallback((grant: Grant, signal: AbortSignal) => {
+    if (!scopedPeople || scope !== 'understanding' || (!peopleQuery && !after)) {
+      return Promise.resolve({ items: options.leads, next: peopleNext ?? null });
+    }
+    return authClient?.documentPeople(grant, { projectId: id, purpose: scope, recordId }, { q: peopleQuery, after }, signal)
+      ?? Promise.reject(new AuthError('unavailable'));
+  }, [after, id, options.leads, peopleNext, peopleQuery, recordId, scope, scopedPeople]);
+  const people = useProtectedRead(readPeople);
+  const visible = people.result.kind === 'ready' ? people.result.data : null;
+  const leads = scopedPeople ? visible?.items ?? [] : options.leads;
+  const developers = scopedPeople ? visible?.items ?? [] : options.developers;
+  const missingLead = !scopedPeople && leadId !== null && !options.leads.some(({ id }) => id === leadId);
+  const missingDevelopers = scopedPeople ? [] : developerIds.filter((selectedId) => !options.developers.some(({ id }) => id === selectedId));
   const flight = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -107,7 +128,7 @@ function Editor({ id, scope, link, options, recordId, onBack, onSave }: {
     try {
       const saved = await uploadProjectDocument(state.grant, {
         id, scope, orderId: link.orderId, requirementId: scope === 'understanding' ? link.id : undefined,
-        recordId, revision: options.edit?.revision, fields, leadId, developerIds, requestKey,
+        recordId, revision: options.edit?.revision, fields, leadId, developerIds, requestKey, scopedPeople,
         meta: {
           purchaseOrder: link.purchaseOrder,
           suite: link.suite,
@@ -150,20 +171,35 @@ function Editor({ id, scope, link, options, recordId, onBack, onSave }: {
             placeholder={date ? 'YYYY-MM-DD' : undefined} multiline={!date} style={date ? undefined : styles.note} />;
         })}
         {scope === 'understanding' ? <>
+          {scopedPeople ? <>
+            <SearchField label="Search eligible employees" placeholder="Name, role, or department" testID="document-people-search"
+              value={peopleInput} onChange={setPeopleInput} onSubmit={() => {
+                Keyboard.dismiss(); peoplePages.reset(); setPeopleQuery(peopleInput.trim());
+              }} onClear={peopleInput ? () => { setPeopleInput(''); peoplePages.reset(); setPeopleQuery(''); } : undefined} />
+            {people.result.kind === 'loading' ? <Text style={type.caption}>Loading eligible employees…</Text> : null}
+            {people.result.kind === 'error' ? <CatalogUnavailable code={people.result.code} onRetry={people.reload} /> : null}
+            {visible?.items.length === 0 ? <Text style={type.caption}>No eligible employees match.</Text> : null}
+          </> : null}
           <Text style={type.body} accessibilityRole="header">Team lead</Text>
           <View style={styles.choices}>
-            {options.leads.map((person) => <Choice key={person.id} label={person.label} selected={person.id === leadId}
+            {leads.map((person) => <Choice key={person.id} label={person.label} selected={person.id === leadId}
               onPress={() => setLeadId(person.id === leadId ? null : person.id)} />)}
           </View>
           {missingLead ? <TextAction label="Remove unavailable team lead" onPress={() => setLeadId(null)} /> : null}
           <Text style={type.body} accessibilityRole="header">Developers</Text>
           <View style={styles.choices}>
-            {options.developers.map((person) => <Choice key={person.id} label={person.label} selected={developerIds.includes(person.id)}
+            {developers.map((person) => <Choice key={person.id} label={person.label} selected={developerIds.includes(person.id)}
               onPress={() => setDeveloperIds((current) => current.includes(person.id) ? current.filter((id) => id !== person.id)
                 : current.length < 30 ? [...current, person.id] : current)} />)}
           </View>
           {missingDevelopers.length ? <TextAction label={`Remove unavailable developers (${missingDevelopers.length})`}
             onPress={() => setDeveloperIds((current) => current.filter((id) => !missingDevelopers.includes(id)))} /> : null}
+          {scopedPeople && visible ? <CatalogPageActions pages={peoplePages} next={visible.next} more={visible.next !== null}
+            searchHint="Search by name, role, or department." /> : null}
+          {scopedPeople && leadId !== null && !leads.some(({ id }) => id === leadId)
+            ? <TextAction label="Clear selected Team Lead" onPress={() => setLeadId(null)} /> : null}
+          {scopedPeople && developerIds.some((id) => !developers.some((person) => person.id === id))
+            ? <TextAction label={`Clear selected developers (${developerIds.length})`} onPress={() => setDeveloperIds([])} /> : null}
         </> : null}
         <Action label="Continue to files" testID="document-continue" onPress={() => {
           Keyboard.dismiss();

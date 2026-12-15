@@ -13,7 +13,7 @@ const defaultDevServerUrl = 'http://192.168.0.175:8080';
 
 /**
  * Validates and normalizes a remote backend base URL.
- * Enforces HTTPS unless LAN HTTP on a private IPv4 (or local dev host) is explicitly permitted.
+ * Enforces HTTPS unless LAN HTTP or simulator loopback HTTP is permitted.
  */
 export function resolveServerUrl(
   value: string | undefined,
@@ -25,7 +25,8 @@ export function resolveServerUrl(
     const url = new URL(value.trim());
     if (!url.hostname || url.username || url.password || url.search || url.hash) return null;
     const isLocalHttp = development && url.protocol === 'http:' && localHosts.has(url.hostname);
-    const isLanHttp = allowLanHttp && url.protocol === 'http:' && privateIpv4.test(url.hostname);
+    const isLanHttp = allowLanHttp && url.protocol === 'http:'
+      && (privateIpv4.test(url.hostname) || url.hostname === '127.0.0.1');
     if (url.protocol !== 'https:' && !isLocalHttp && !isLanHttp) return null;
     url.pathname = url.pathname.replace(/\/+$/, '') + '/';
     return { url, lanHttp: isLanHttp || isLocalHttp };

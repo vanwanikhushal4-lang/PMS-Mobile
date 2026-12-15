@@ -51,6 +51,9 @@ export function decodeMobileIdentity(item: Record<string, unknown>): Identity {
     : Array.isArray(source.capabilities) ? source.capabilities
       : Array.isArray(item.permissions) ? item.permissions : [];
   const permissions = rawPerms.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0);
+  const explicitCapabilities = [source.capabilities, item.capabilities]
+    .flatMap((entries) => Array.isArray(entries) ? entries : [])
+    .filter((entry): entry is string => typeof entry === 'string' && capabilityPattern.test(entry));
   const username = firstStr(source, ['username', 'userId', 'loginId'], firstStr(item, ['username']));
   const displayName = firstStr(source, ['fullname', 'fullName', 'displayName', 'name'], username);
   const companyCode = firstStr(source, ['companyCode', 'company_code'], firstStr(item, ['companyCode']));
@@ -58,6 +61,9 @@ export function decodeMobileIdentity(item: Record<string, unknown>): Identity {
   const role = firstStr(source, ['role', 'userRole'], 'User');
   const designation = firstStr(source, ['designation', 'title'], '');
   if (!username || !companyCode) throw new AuthError('bad-response');
+  const capabilities = new Set([...mapMobileCapabilities(role, permissions), ...explicitCapabilities]);
+  if (capabilities.has('projects.team.read')) capabilities.add('projects.read');
+  if (capabilities.has('projects.staffing.manage') && isManagingDirector(role)) capabilities.add('projects.create');
   return {
     username,
     displayName: displayName || username,
@@ -65,7 +71,7 @@ export function decodeMobileIdentity(item: Record<string, unknown>): Identity {
     companyName,
     role,
     designation,
-    capabilities: mapMobileCapabilities(role, permissions),
+    capabilities: [...capabilities],
   };
 }
 

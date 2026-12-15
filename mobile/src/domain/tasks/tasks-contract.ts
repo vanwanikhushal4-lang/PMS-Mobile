@@ -27,7 +27,7 @@ export type TaskAssignee = { key: string; name: string; role: string; lead: stri
 export type TaskContext = { customer: string; suite: string; tool: string };
 export type TaskAssignees = { id: number | null; revision: string | null; items: TaskAssignee[]; hasMore: boolean; context: TaskContext | null; next?: string };
 export type StandaloneTask = { context: TaskContext; function: string; responsibility: string };
-export type TaskTransfer = { id: number; revision: string; candidate: string };
+export type TaskTransfer = { id: number; revision: string; candidate: string; projectId?: number };
 export type TaskDraft = {
   module: string; description: string; start: string; due: string; priority: string; weight: string; candidate: string; requestKey: string;
   dueAt?: string;

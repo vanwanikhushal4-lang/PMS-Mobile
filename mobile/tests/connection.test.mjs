@@ -13,6 +13,10 @@ test('normalizes the base path and rejects credential-bearing or insecure releas
     kind: 'configured',
     url: new URL('http://192.168.0.175:8080/'),
   });
+  assert.deepEqual(resolveConnection('http://127.0.0.1:8099', false, true), {
+    kind: 'configured',
+    url: new URL('http://127.0.0.1:8099/'),
+  });
   assert.deepEqual(resolveConnection(undefined, false), { kind: 'unconfigured' });
   assert.equal(resolveConnection('http://10.0.2.2:8080/SCM/', true).kind, 'configured');
   assert.deepEqual(resolveConnection('http://192.168.0.175:8080', true), { kind: 'invalid' });

@@ -6,6 +6,7 @@ export const ENDPOINTS = {
     login: 'auth/login',
     verifyOtp: 'auth/verify-otp',
     me: 'auth/me',
+    profile: 'auth/profile',
     logout: 'auth/logout',
     changePassword: 'auth/change-password',
     forgotPasswordRequest: 'auth/forgot-password/request',
@@ -15,6 +16,7 @@ export const ENDPOINTS = {
   dashboard: 'dashboard',
   notifications: 'notifications',
   directReports: 'users/me/direct-reports',
+  myTeam: 'users/me/team',
 
   masters: {
     pmsOptions: 'masters/pms-options',
@@ -25,6 +27,9 @@ export const ENDPOINTS = {
     root: 'projects',
     detail: (id: number) => `projects/${id}`,
     tasks: (id: number) => `projects/${id}/tasks`,
+    team: (id: number) => `projects/${id}/team`,
+    staffingOptions: 'projects/staffing-options',
+    staffing: (id: number) => `projects/${id}/staffing`,
   },
 
   tasks: {
@@ -58,6 +63,8 @@ export const ENDPOINTS = {
     understandingFiles: (id: number) => `documents/understandings/${id}/files`,
     understandingFileSlot: (id: number, slot: string) => `documents/understandings/${id}/files/${slot}`,
     kickoffs: 'documents/kickoffs',
+    peopleOptions: 'documents/people-options',
+    kickoffPeopleOptions: 'documents/kickoffs/people-options',
   },
 
   tickets: {

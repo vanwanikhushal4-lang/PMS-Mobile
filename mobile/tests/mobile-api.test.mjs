@@ -25,7 +25,7 @@ test('resolveApiConfig enforces HTTPS by default and permits LAN HTTP when opted
   assert.equal(lan.authUrl.href, 'http://192.168.0.175:8080/api/mobile/auth/');
 });
 
-test('Axios mobile API auth covers login, MFA verify-otp, /me, change-password, forgot-password, and logout', async () => {
+test('Axios mobile API auth covers login, MFA verify-otp, profile, change-password, forgot-password, and logout', async () => {
   const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
   const jwt = 'hdr.payload.sig';
   const calls = [];
@@ -53,7 +53,7 @@ test('Axios mobile API auth covers login, MFA verify-otp, /me, change-password, 
           permissions: ['Home', 'PMS'],
         });
       }
-      if (req.url.endsWith('/api/mobile/auth/me')) {
+      if (req.url.endsWith('/api/mobile/auth/profile')) {
         return axiosOk(req, {
           username: '10473',
           fullname: 'Test Dev',
@@ -92,6 +92,7 @@ test('Axios mobile API auth covers login, MFA verify-otp, /me, change-password, 
   const profile = await client.profile(authed.grant);
   assert.equal(profile.branch, 'Vashi');
   assert.equal(profile.email, 'dev@velox.test');
+  assert.equal(calls[2].url, 'http://192.168.0.175:8080/api/mobile/auth/profile');
   assert.equal(calls[2].auth, `Bearer ${jwt}`);
 
   await client.changePassword(authed.grant, { oldPassword: 'Fixture-only-password-32', newPassword: 'Velox@456', confirmPassword: 'Velox@456' });
@@ -312,7 +313,7 @@ test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdes
   const ticket = await client.deskTicket(grant, { kind: 'incident', id: 2 });
   assert.equal(ticket.sla.policy, 'Gold SLA');
 
-  assert.ok(visited.includes('GET /api/mobile/projects/5/tasks?after=task-page-2'));
+  assert.ok(visited.includes('GET /api/mobile/projects/5/tasks?after=task-page-2&cursor=task-page-2'));
   assert.ok(!visited.some((route) => route.startsWith('GET /api/mobile/projects/tasks')));
   assert.ok(visited.includes('POST /api/mobile/tasks/16357/progress'));
   assert.ok(visited.includes('POST /api/mobile/tasks/16357/date-request'));

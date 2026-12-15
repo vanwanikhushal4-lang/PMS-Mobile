@@ -5,6 +5,8 @@ import { canOpenSpecialist } from '../domain/future/specialist-contract';
 import { canOpenSales } from '../domain/future/sales-contract';
 import { canOpenOrders } from '../domain/future/orders-contract';
 import { taskActivityRead } from '../domain/tasks/task-register';
+import { assignedByMe, assignedToMe } from '../domain/tasks/work-queues';
+import { teamAccess } from '../domain/projects/team-contract';
 import { hasServiceTab } from '../domain/helpdesk/workspace-contract';
 import { isManagingDirector } from '../domain/projects/md-home';
 import { FormMessage, TextAction } from '../components/reusable/Access';
@@ -24,7 +26,8 @@ export default function WelcomeScreen() {
     const { capabilities, role } = state.session.identity;
     if (isManagingDirector(role)) return <Redirect href="/md-home" />;
     return <Redirect href={capabilities.includes('projects.read') ? '/projects'
-      : capabilities.includes('tasks.assigned-by-me') || capabilities.includes(taskActivityRead) || canOpenSpecialist(capabilities) ? '/tasks'
+      : capabilities.includes(assignedByMe) || capabilities.includes(assignedToMe) || capabilities.includes(taskActivityRead)
+        || capabilities.includes(teamAccess.directory) || canOpenSpecialist(capabilities) ? '/tasks'
         : canOpenSales(capabilities) || canOpenOrders(capabilities) ? '/sales' : hasServiceTab(role) ? '/workspace' : '/profile'} />;
   }
   return <Screen>

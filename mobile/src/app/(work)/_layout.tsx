@@ -7,6 +7,8 @@ import { canOpenSales } from '../../domain/future/sales-contract';
 import { canOpenOrders } from '../../domain/future/orders-contract';
 import { canOpenSpecialist } from '../../domain/future/specialist-contract';
 import { taskActivityRead } from '../../domain/tasks/task-register';
+import { assignedByMe, assignedToMe } from '../../domain/tasks/work-queues';
+import { teamAccess } from '../../domain/projects/team-contract';
 import { canReadDirectReports } from '../../domain/tasks/tasks-contract';
 import { hasServiceTab } from '../../domain/helpdesk/workspace-contract';
 import { isManagingDirector } from '../../domain/projects/md-home';
@@ -23,8 +25,9 @@ export default function WorkLayout() {
   const reduced = useReducedMotion();
   if (state.kind !== 'active') return null;
   const { capabilities, role } = state.session.identity;
-  const canOpenWork = capabilities.includes('tasks.assigned-by-me') || capabilities.includes(taskActivityRead)
-    || canOpenSpecialist(capabilities) || canReadDirectReports(role, capabilities) || capabilities.includes('tasks.completion.review');
+  const canOpenWork = capabilities.includes(assignedByMe) || capabilities.includes(assignedToMe) || capabilities.includes(taskActivityRead)
+    || canOpenSpecialist(capabilities) || canReadDirectReports(role, capabilities) || capabilities.includes('tasks.completion.review')
+    || capabilities.includes(teamAccess.directory);
   const canOpenCommercial = canOpenSales(capabilities) || canOpenOrders(capabilities);
   const canOpenService = hasServiceTab(role);
   const canOpenMdHome = isManagingDirector(role);
