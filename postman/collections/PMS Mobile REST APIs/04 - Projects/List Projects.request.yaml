@@ -1,8 +1,0 @@
-$kind: http-request
-url: "{{baseUrl}}/api/mobile/projects"
-method: GET
-queryParams:
-  - key: q
-    value: PMS
-    disabled: true
-order: 1000
