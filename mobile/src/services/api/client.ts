@@ -8,6 +8,7 @@ import { createFutureModulesService } from './future.service.ts';
 import { createHelpdeskService } from './helpdesk.service.ts';
 import { createMastersAndProjectsService } from './projects.service.ts';
 import { createTasksService } from './tasks.service.ts';
+import { unwrapEnvelope } from './option-reader.ts';
 import { readProjectStaffing, readStaffingOptions, readTeamPage, type StaffingRole } from '../../domain/projects/team-contract.ts';
 import { asRecord, posInt } from '../../domain/common/parsers.ts';
 import { ENDPOINTS } from '../../config/endpoints.ts';
@@ -39,7 +40,7 @@ export function createApiClient(
         method: 'GET', query: { after }, signal, token: grant.sessionToken,
       });
       if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
-      return readTeamPage(data, scope, after);
+      return readTeamPage(unwrapEnvelope(data), scope, after);
     },
     async staffingOptions(grant: Grant, role: StaffingRole, query: {
       q?: string; after?: string; projectManagerId?: number; projectId?: number;
@@ -48,7 +49,7 @@ export function createApiClient(
         method: 'GET', query: { ...query, role }, token: grant.sessionToken, signal,
       });
       if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
-      return readStaffingOptions(data, role, query.after);
+      return readStaffingOptions(unwrapEnvelope(data), role, query.after);
     },
     async setTeamLead(grant: Grant, id: number, teamLeadId: number, revision: string, requestKey: string, signal?: AbortSignal) {
       const { status, data } = await http.request(ENDPOINTS.projects.staffing(id), {
@@ -58,7 +59,7 @@ export function createApiClient(
       if (status === 409) throw new AuthError('project-staffing-conflict');
       if (status === 400) throw new AuthError('candidate-unavailable');
       if (status >= 400) throw new AuthError('unavailable');
-      const row = asRecord(data);
+      const row = asRecord(unwrapEnvelope(data));
       if (posInt(row?.id) !== id) throw new AuthError('bad-response');
       const staffing = readProjectStaffing(row?.staffing);
       if (staffing.teamLead?.id !== teamLeadId) throw new AuthError('bad-response');

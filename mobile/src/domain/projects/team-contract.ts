@@ -35,32 +35,41 @@ export type TeamPage = {
 export type StaffingRole = 'manager' | 'lead';
 export type StaffOption = { id: number; name: string; department: string };
 export type ProjectStaffing = {
-  projectManager: StaffOption; teamLead: StaffOption | null; revision: string;
+  projectManager: StaffOption | null; teamLead: StaffOption | null; revision: string;
   canSetTeamLead: boolean; canAssignTasks: boolean;
 };
 
 function staffOption(value: unknown): StaffOption {
   const row = asRecord(value);
   const id = posInt(row?.id);
-  if (!id || !label(row?.name) || !row.name.trim() || !label(row.department)) invalid();
-  return { id, name: row.name.trim(), department: row.department.trim() };
+  const department = row?.department == null ? '' : row.department;
+  if (!id || !label(row?.name) || !row.name.trim() || !label(department)) invalid();
+  return { id, name: row.name.trim(), department: department.trim() };
+}
+
+function readRevision(value: unknown): string | null {
+  if (typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value)) return value;
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
+  return null;
 }
 
 export function readProjectStaffing(value: unknown): ProjectStaffing {
   const row = asRecord(value);
-  if (!row || typeof row.revision !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(row.revision)
-    || typeof row.canSetTeamLead !== 'boolean' || typeof row.canAssignTasks !== 'boolean') invalid();
+  const revision = readRevision(row?.revision);
+  if (!row || !revision || typeof row.canSetTeamLead !== 'boolean' || typeof row.canAssignTasks !== 'boolean') invalid();
   return {
-    projectManager: staffOption(row.projectManager), teamLead: row.teamLead === null ? null : staffOption(row.teamLead),
-    revision: row.revision, canSetTeamLead: row.canSetTeamLead, canAssignTasks: row.canAssignTasks,
+    projectManager: row.projectManager == null ? null : staffOption(row.projectManager),
+    teamLead: row.teamLead == null ? null : staffOption(row.teamLead),
+    revision, canSetTeamLead: row.canSetTeamLead, canAssignTasks: row.canAssignTasks,
   };
 }
 
 export function readStaffingOptions(value: unknown, role: StaffingRole, after?: string) {
   const body = asRecord(value);
+  const nextCursor = body?.nextCursor === undefined ? null : body.nextCursor;
   if (body?.role !== role || !Array.isArray(body.items) || body.items.length > 30 ||
-    (body.nextCursor !== null && (typeof body.nextCursor !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(body.nextCursor)
-      || body.nextCursor === after || body.items.length === 0))) invalid();
+    (nextCursor !== null && (typeof nextCursor !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(nextCursor)
+      || nextCursor === after || body.items.length === 0))) invalid();
   const seen = new Set<number>();
   const items = body.items.map((value) => {
     const staff = staffOption(value);
@@ -68,7 +77,7 @@ export function readStaffingOptions(value: unknown, role: StaffingRole, after?: 
     seen.add(staff.id);
     return staff;
   });
-  return { items, next: body.nextCursor as string | null };
+  return { items, next: nextCursor as string | null };
 }
 
 function count(value: unknown): value is number {

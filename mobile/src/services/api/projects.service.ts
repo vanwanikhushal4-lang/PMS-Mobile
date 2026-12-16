@@ -6,7 +6,7 @@ import type { Project, ProjectDraft, ProjectPage, ProjectProgress } from '../../
 import { readProjectStaffing } from '../../domain/projects/team-contract.ts';
 import type { TaskContext } from '../../domain/tasks/tasks-contract.ts';
 import type { HttpClient } from './axios-client.ts';
-import { readOptionPayload } from './option-reader.ts';
+import { readOptionPayload, unwrapEnvelope } from './option-reader.ts';
 
 function stringArray(value: unknown, keys: readonly string[]): string[] {
   if (!Array.isArray(value)) return [];
@@ -124,7 +124,7 @@ export function createMastersAndProjectsService(http: HttpClient) {
       token: grant.sessionToken,
     });
     if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
-    const rows = asList(data, ['projects', 'items', 'data']);
+    const rows = asList(unwrapEnvelope(data), ['projects', 'items', 'data']);
     const seenIds = new Set<number>();
     const projects: Project[] = [];
 
@@ -142,7 +142,7 @@ export function createMastersAndProjectsService(http: HttpClient) {
       method: 'GET', signal, token: grant.sessionToken,
     });
     if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
-    const body = asRecord(data);
+    const body = asRecord(unwrapEnvelope(data));
     const row = asRecord(body?.project ?? body?.item ?? body?.data) ?? body;
     if (!row || (posInt(row.id) ?? posInt(row.projectId)) !== id) throw new AuthError('bad-response');
     return mapProject(row, id);
@@ -223,7 +223,7 @@ export function createMastersAndProjectsService(http: HttpClient) {
       if (status === 400) { recentCatalog = undefined; throw new AuthError('invalid-project-draft'); }
       if (status === 409) throw new AuthError('project-duplicate');
       if (status >= 400) throw new AuthError('unavailable');
-      const body = asRecord(data) ?? {};
+      const body = asRecord(unwrapEnvelope(data)) ?? {};
       const row = asRecord(body.project ?? body.item ?? body) ?? {};
       const createdId = posInt(row.id) ?? posInt(row.projectId) ?? posInt(row.srNo);
       if (createdId === null) throw new AuthError('bad-response');

@@ -9,7 +9,7 @@ import type {
   StandaloneTask, TaskAssignee, TaskAssignees, TaskContext, TaskDates, TaskDraft, TaskTransfer, WorkLog, WorkLogEntry,
 } from '../../domain/tasks/tasks-contract.ts';
 import type { HttpClient } from './axios-client.ts';
-import { readOptionPayload } from './option-reader.ts';
+import { readOptionPayload, unwrapEnvelope } from './option-reader.ts';
 
 type ProjectDeps = {
   ensureProject: (grant: Grant, id: number, signal?: AbortSignal) => Promise<Project>;
@@ -228,9 +228,10 @@ export function createTasksService(http: HttpClient, deps: ProjectDeps) {
         token: grant.sessionToken,
       });
       if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
-      const body = asRecord(data);
-      const rows = asList(data, ['tasks', 'items', 'data']);
-      if ((!Array.isArray(data) && !Array.isArray(body?.items) && !Array.isArray(body?.tasks) && !Array.isArray(body?.data))
+      const payload = unwrapEnvelope(data);
+      const body = asRecord(payload);
+      const rows = asList(payload, ['tasks', 'items', 'data']);
+      if ((!Array.isArray(payload) && !Array.isArray(body?.items) && !Array.isArray(body?.tasks) && !Array.isArray(body?.data))
         || rows.some((row) => taskProjectId(row) !== id || (assigneeId !== undefined && posInt(row.assigneeId) !== assigneeId))
         || (assigneeId !== undefined && posInt(body?.assigneeId) !== assigneeId)) throw new AuthError('bad-response');
       const cursor = str(body?.nextCursor ?? body?.next);
