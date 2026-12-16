@@ -21,10 +21,9 @@ export default function TaskAlertsScreen() {
   const type = useTypography();
   const { result, reload } = useProtectedRead(readAlerts);
   const back = () => router.canGoBack() ? router.back() : router.replace('/tasks');
-  return <Screen workspace>
-    <BrandedTopBar>
-      <TextAction label={taskId === null ? 'Back' : 'Task alerts'} onPress={taskId === null ? back : () => setTaskId(null)} />
-    </BrandedTopBar>
+  return <Screen workspace header={<BrandedTopBar>
+      <TextAction icon="back" label={taskId === null ? 'Back' : 'Task alerts'} onPress={taskId === null ? back : () => setTaskId(null)} />
+    </BrandedTopBar>}>
     {taskId === null ? <View style={styles.content}>
       <Text style={type.title} accessibilityRole="header">Task alerts</Text>
       {result.kind === 'ready' ? <TextAction label="Refresh alerts" onPress={reload} /> : null}

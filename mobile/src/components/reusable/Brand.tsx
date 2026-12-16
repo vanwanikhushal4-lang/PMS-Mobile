@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState, type PropsWithChildren } from 'react';
+import { useCallback, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Animated, Text, View } from 'react-native';
 import { useArrival, useReducedMotion } from '../../theme/motion';
 import { createThemedStyles } from '../../theme/theme';
@@ -52,6 +52,11 @@ export function BrandedTopBar({ children }: PropsWithChildren) {
   </View>;
 }
 
+export function WorkspaceNavigation({ children, trailing }: PropsWithChildren<{ trailing?: ReactNode }>) {
+  const styles = useStyles();
+  return <View style={styles.controls}>{children}{trailing ? <View style={styles.trailing}>{trailing}</View> : null}</View>;
+}
+
 export function WorkspaceHeading({ title }: { title: string }) {
   const styles = useStyles();
   const entrance = useArrival(0, 9);
@@ -68,6 +73,8 @@ const useStyles = createThemedStyles((color) => ({
   largeMark: { width: 29, height: 29 },
   bar: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   navigation: { flexShrink: 1 },
+  controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
+  trailing: { marginStart: 'auto' },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { flex: 1, color: color.text, fontSize: 26, lineHeight: 34, letterSpacing: -0.65, fontWeight: '700' },
 }));

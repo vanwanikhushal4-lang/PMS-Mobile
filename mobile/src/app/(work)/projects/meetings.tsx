@@ -45,8 +45,7 @@ export default function Meetings() {
     } finally { request.current = null; if (!current.signal.aborted) setExporting(false); }
   }
 
-  return <Screen workspace keyboard>
-    <BrandedTopBar><TextAction label="Projects" onPress={() => router.canGoBack() ? router.back() : router.replace('/projects')} /></BrandedTopBar>
+  return <Screen workspace keyboard header={<BrandedTopBar><TextAction icon="back" label="Projects" onPress={() => router.canGoBack() ? router.back() : router.replace('/projects')} /></BrandedTopBar>}>
     <Phase>
       <Text accessibilityRole="header" style={type.title}>Scheduled kickoffs</Text>
       <SearchField label="Search scheduled kickoffs" placeholder="Meeting, project or PO" value={input} onChange={setInput} testID="kickoff-register-search"

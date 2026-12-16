@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
+import { I18nManager, Keyboard, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { clockLabel, scheduleLabel, taskDay, type PickerTime } from '../../../domain/projects/project-schedule';
 import { createThemedStyles, usePalette } from '../../../theme/theme';
 import { Phase, TextAction } from '../../reusable/Access';
@@ -13,7 +13,7 @@ const dayMs = 86_400_000;
 const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' });
 const shortWeekday = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
-const weekdays = Array.from({ length: 7 }, (_, index) => shortWeekday.format(Date.UTC(2023, 0, index + 1)));
+const narrowWeekday = new Intl.DateTimeFormat(undefined, { weekday: 'narrow', timeZone: 'UTC' });
 const hours = Array.from({ length: 12 }, (_, index) => index + 1);
 const minutes = Array.from({ length: 60 }, (_, index) => index);
 
@@ -47,7 +47,7 @@ function PickerButton({ label, testID, expanded, disabled, toggle, value }: Pick
         Keyboard.dismiss();
         toggle();
       }} style={({ pressed }) => [styles.trigger, expanded && styles.open, pressed && styles.pressed]}>
-      <Text style={type.body}>{value}</Text>
+      <Text style={[type.body, styles.pickerValue]}>{value}</Text>
       <View style={expanded ? styles.indicatorOpen : styles.indicator}><Icon name="arrow" size={15} tint={color.blue} /></View>
     </Pressable>
   </View>;
@@ -58,6 +58,8 @@ function Calendar({ value, near, testID, onSelect }: {
 }) {
   const styles = useStyles();
   const type = useTypography();
+  const color = usePalette();
+  const { width, fontScale } = useWindowDimensions();
   const selected = taskDay(value);
   const [month, setMonth] = useState(() => {
     const today = new Date();
@@ -71,18 +73,29 @@ function Calendar({ value, near, testID, onSelect }: {
   const offset = first.getUTCDay();
   const length = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
   const rows = Math.ceil((offset + length) / 7);
+  const weekdayFormat = width < 390 || fontScale > 1.25 ? narrowWeekday : shortWeekday;
   function move(delta: number) {
     const next = new Date(Date.UTC(year, monthIndex + delta, 1));
     if (next.getUTCFullYear() >= 1000 && next.getUTCFullYear() <= 9999) setMonth(next.valueOf());
   }
   return <Phase shift={10}><View style={styles.panel}>
     <View style={styles.monthBar}>
-      <TextAction label="Previous" accessibilityLabel="Previous month" testID={testID + '-previous-month'} onPress={() => move(-1)} />
-      <Text style={styles.label} accessibilityLiveRegion="polite">{monthLabel.format(first)}</Text>
-      <TextAction label="Next" accessibilityLabel="Next month" testID={testID + '-next-month'} onPress={() => move(1)} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Previous month" testID={testID + '-previous-month'}
+        onPress={() => move(-1)} style={({ pressed }) => [styles.monthButton, pressed && styles.pressed]}>
+        <Icon name={I18nManager.isRTL ? 'arrow' : 'back'} tint={color.blue} />
+      </Pressable>
+      <Text style={[styles.label, styles.month]} accessibilityLiveRegion="polite">{monthLabel.format(first)}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Next month" testID={testID + '-next-month'}
+        onPress={() => move(1)} style={({ pressed }) => [styles.monthButton, pressed && styles.pressed]}>
+        <Icon name={I18nManager.isRTL ? 'back' : 'arrow'} tint={color.blue} />
+      </Pressable>
     </View>
     <View style={styles.week} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {weekdays.map((day) => <Text key={day} style={[type.caption, styles.weekday]}>{day}</Text>)}
+      {Array.from({ length: 7 }, (_, index) => (
+        <Text key={index} maxFontSizeMultiplier={1.6} style={[type.caption, styles.weekday]}>
+          {weekdayFormat.format(Date.UTC(2023, 0, index + 1))}
+        </Text>
+      ))}
     </View>
     <Phase key={month} shift={8}>
       <View>
@@ -96,7 +109,7 @@ function Calendar({ value, near, testID, onSelect }: {
             return <Pressable key={column} accessibilityRole="button" accessibilityLabel={longDate.format(instant)}
               accessibilityState={{ selected: active }} testID={testID + '-' + iso} onPress={() => onSelect(iso)}
               style={({ pressed }) => [styles.day, active && styles.chosen, pressed && styles.pressed]}>
-              <Text style={active ? styles.selectedText : type.body}>{date}</Text>
+              <Text maxFontSizeMultiplier={1.6} style={active ? styles.selectedText : type.body}>{date}</Text>
             </Pressable>;
           })}
         </View>)}
@@ -134,23 +147,27 @@ function TimeColumn({ label, options, value, testID, onSelect }: {
   label: 'Hour' | 'Minute'; options: number[]; value: number; testID: string; onSelect: (value: number) => void;
 }) {
   const styles = useStyles();
+  const { fontScale } = useWindowDimensions();
+  const rowHeight = Math.max(44, Math.ceil(24 * fontScale));
   const [initialIndex] = useState(() => Math.max(0, options.indexOf(value) - 1));
   return <View style={styles.column}>
     <Text style={styles.label}>{label}</Text>
-    <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={styles.wheel}
-      testID={testID} accessibilityLabel={label} contentOffset={{ x: 0, y: initialIndex * 44 }}
-      snapToInterval={44} decelerationRate="fast" persistentScrollbar>
+    <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ height: rowHeight * 3 }}
+      testID={testID} accessibilityLabel={label} contentOffset={{ x: 0, y: initialIndex * rowHeight }}
+      snapToInterval={rowHeight} decelerationRate="fast" persistentScrollbar>
       {options.map((option) => <TimeChoice key={option} label={label === 'Minute' ? String(option).padStart(2, '0') : String(option)}
-        selected={value === option} testID={`${testID}-${option}`} onPress={() => onSelect(option)} />)}
+        rowHeight={rowHeight} selected={value === option} testID={`${testID}-${option}`} onPress={() => onSelect(option)} />)}
     </ScrollView>
   </View>;
 }
 
-function TimeChoice({ label, selected, testID, onPress }: { label: string; selected: boolean; testID: string; onPress: () => void }) {
+function TimeChoice({ label, selected, testID, onPress, rowHeight }: {
+  label: string; selected: boolean; testID: string; onPress: () => void; rowHeight?: number;
+}) {
   const styles = useStyles();
   const type = useTypography();
   return <Pressable accessibilityRole="button" accessibilityState={{ selected }} testID={testID} onPress={onPress}
-    style={({ pressed }) => [styles.timeCell, selected && styles.chosen, pressed && styles.pressed]}>
+    style={({ pressed }) => [styles.timeCell, rowHeight ? { height: rowHeight } : undefined, selected && styles.chosen, pressed && styles.pressed]}>
     <Text style={selected ? styles.selectedText : type.body}>{label}</Text>
   </Pressable>;
 }
@@ -160,18 +177,20 @@ const useStyles = createThemedStyles((color) => ({
   label: { color: color.text, fontSize: 14, fontWeight: '600' },
   trigger: { minHeight: 50, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: color.edge, backgroundColor: color.panel,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  pickerValue: { flexShrink: 1 },
   indicator: { transform: [{ rotate: '90deg' }] },
   indicatorOpen: { transform: [{ rotate: '-90deg' }] },
   open: { borderColor: color.blue, backgroundColor: color.accentSurface },
   panel: { gap: 10, padding: 9, borderRadius: 14, backgroundColor: color.panel, borderColor: color.edge, borderWidth: 1 },
   week: { flexDirection: 'row' },
   weekday: { flex: 1, textAlign: 'center' },
-  monthBar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' },
+  monthBar: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  month: { flex: 1, textAlign: 'center' },
+  monthButton: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 22 },
   day: { flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 8 },
   time: { fontSize: 24, fontWeight: '600', fontVariant: ['tabular-nums'], color: color.text, textAlign: 'center' },
   columns: { flexDirection: 'row', gap: 8 },
   column: { flex: 1, alignItems: 'stretch', gap: 6 },
-  wheel: { height: 132 },
   period: { gap: 2 },
   timeCell: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 8 },
   chosen: { backgroundColor: color.accentSurface },

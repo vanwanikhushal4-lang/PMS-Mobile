@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Animated, Easing, I18nManager, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Animated, Easing, I18nManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { IncidentActivity, Workspace } from '../../domain/helpdesk/workspace-contract';
 import { GlassLayer, useGlassControls } from './Glass';
 import { useTypography } from './Primitives';
@@ -15,11 +15,31 @@ export function WorkspaceTabs({ labels, index, onSelect }: { labels: readonly st
   const styles = useStyles();
   const reduced = useReducedMotion();
   const glass = useGlassControls();
-  const compact = labels.length >= 5;
+  const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [position] = useState(() => new Animated.Value(index));
-  const tabWidth = width / labels.length;
-  const distance = tabWidth * (I18nManager.isRTL ? -1 : 1);
+  const fontSize = labels.length >= 5 ? 13 : 15;
+  const viewportWidth = Math.max(0, width - (glass ? 0 : 2));
+  const minimums = labels.map((label) => Math.max(44, label.length * fontSize * fontScale * 0.55 + 12));
+  const minimumWidth = minimums.reduce((sum, item) => sum + item, 0);
+  const even = viewportWidth / Math.max(labels.length, 1);
+  const extra = Math.max(0, viewportWidth - minimumWidth) / Math.max(labels.length, 1);
+  const widths = minimums.every((minimum) => minimum <= even) ? minimums.map(() => even) : minimums.map((minimum) => minimum + extra);
+  const offsets: number[] = [];
+  let rowWidth = 0;
+  for (const item of widths) {
+    offsets.push(rowWidth);
+    rowWidth += item;
+  }
+  const overflow = rowWidth > viewportWidth + 1;
+  const center = (offsets[index] ?? 0) + (widths[index] ?? 0) / 2;
+  const steps = labels.map((_, step) => step);
+  const positions = offsets.map((offset) => I18nManager.isRTL ? -offset : offset);
+  const inset = glass ? 8 : 0;
+  const pill = Math.max(1, (widths[0] ?? 0) - inset);
+  const scales = widths.map((item) => (item - inset) / pill);
+  const animated = !reduced && labels.length > 1;
   useEffect(() => {
     if (reduced) { position.setValue(index); return; }
     const animation = Animated.spring(position, {
@@ -28,22 +48,33 @@ export function WorkspaceTabs({ labels, index, onSelect }: { labels: readonly st
     animation.start();
     return () => animation.stop();
   }, [index, position, reduced]);
-  return <View accessibilityRole="tablist" style={[styles.tabs, glass && styles.glassTabs]} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+  useEffect(() => {
+    if (!viewportWidth || !overflow) return;
+    const scrollRange = rowWidth - viewportWidth;
+    const offset = Math.min(Math.max(center - viewportWidth / 2, 0), scrollRange);
+    scroll.current?.scrollTo({ x: I18nManager.isRTL ? scrollRange - offset : offset, animated: !reduced });
+  }, [center, overflow, reduced, rowWidth, viewportWidth]);
+  return <View style={[styles.tabs, glass && styles.glassTabs]} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
     {glass ? <GlassLayer radius={26} /> : null}
-    <Animated.View pointerEvents="none" aria-hidden style={[styles.tabFill, glass && styles.glassTabFill, {
-      width: Math.max(0, tabWidth - (glass ? 8 : 0)),
-      transform: [{ translateX: reduced ? distance * index : position.interpolate({ inputRange: [0, 1], outputRange: [0, distance] }) }],
-    }]}>
-      {glass && tabWidth > 8 ? <GlassLayer radius={22} accent /> : null}
-    </Animated.View>
-    {labels.map((label, tab) => <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: index === tab }}
-      testID={`workspace-${label.toLowerCase()}`} onPress={() => onSelect(tab)}
-      style={({ pressed }) => [styles.tab, compact && styles.compactTab, pressed && (glass ? styles.glassPressed : styles.pressed)]}>
-      <Text numberOfLines={compact ? 1 : undefined} adjustsFontSizeToFit={compact}
-        accessibilityLabel={label} style={[styles.tabLabel, compact && styles.compactTabLabel, index === tab && styles.tabSelected]}>
-        {label}
-      </Text>
-    </Pressable>)}
+    <ScrollView horizontal ref={scroll} scrollEnabled={overflow} showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled" style={glass ? styles.glassTabScroll : styles.tabScroll}>
+      <View accessibilityRole="tablist" style={[styles.tabRow, { width: rowWidth }]}>
+        <Animated.View pointerEvents="none" aria-hidden style={[styles.tabFill, glass && styles.glassTabFill, {
+          width: pill,
+          transform: [
+            { translateX: animated ? position.interpolate({ inputRange: steps, outputRange: positions, extrapolate: 'clamp' }) : positions[index] ?? 0 },
+            { scaleX: animated ? position.interpolate({ inputRange: steps, outputRange: scales, extrapolate: 'clamp' }) : scales[index] ?? 1 },
+          ],
+        }]}>
+          {glass ? <GlassLayer radius={22} accent /> : null}
+        </Animated.View>
+        {labels.map((label, tab) => <Pressable key={label} accessibilityRole="tab" accessibilityLabel={label}
+          accessibilityState={{ selected: index === tab }} testID={`workspace-${label.toLowerCase()}`} onPress={() => onSelect(tab)}
+          style={({ pressed }) => [styles.tab, { width: widths[tab] }, pressed && (glass ? styles.glassPressed : styles.pressed)]}>
+          <Text style={[styles.tabLabel, { fontSize }, index === tab && styles.tabSelected]}>{label}</Text>
+        </Pressable>)}
+      </View>
+    </ScrollView>
   </View>;
 }
 
@@ -109,16 +140,18 @@ export function IncidentActivityList({ items, onOpen }: { items: IncidentActivit
 
 const useStyles = createThemedStyles((color) => ({
   tabs: {
-    flexDirection: 'row', borderRadius: 8, overflow: 'hidden', marginBottom: 24,
+    borderRadius: 8, marginBottom: 12,
     backgroundColor: color.panel, borderColor: color.edge, borderWidth: 1,
   },
   glassTabs: { minHeight: 52, borderRadius: 26, borderWidth: 0, backgroundColor: 'transparent', overflow: 'visible' },
-  tabFill: { position: 'absolute', top: 0, bottom: 0, start: 0, backgroundColor: color.raised, borderBottomColor: color.blue, borderBottomWidth: 2 },
+  tabScroll: { borderRadius: 8 },
+  glassTabScroll: { borderRadius: 24 },
+  tabRow: { flexDirection: 'row', minHeight: 48 },
+  tabFill: { position: 'absolute', top: 0, bottom: 0, start: 0, backgroundColor: color.raised, borderBottomColor: color.blue, borderBottomWidth: 2,
+    transformOrigin: I18nManager.isRTL ? 'right center' : 'left center' },
   glassTabFill: { top: 4, bottom: 4, start: 4, borderRadius: 22, backgroundColor: 'transparent', borderBottomWidth: 0 },
-  tab: { flex: 1, minHeight: 48, paddingHorizontal: 4, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
-  compactTab: { paddingHorizontal: 2 },
-  tabLabel: { color: color.muted, fontSize: 15, fontWeight: '500', textAlign: 'center' },
-  compactTabLabel: { fontSize: 13 },
+  tab: { minHeight: 48, paddingHorizontal: 4, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  tabLabel: { color: color.muted, fontWeight: '500', textAlign: 'center' },
   tabSelected: { color: color.text, fontWeight: '700' },
   pressed: { backgroundColor: color.edge },
   glassPressed: { opacity: 0.75 },

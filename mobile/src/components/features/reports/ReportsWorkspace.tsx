@@ -21,7 +21,6 @@ export function ReportsWorkspace({ close }: { close: () => void }) {
   const styles = useStyles();
   const arrival = useArrival(0, 14);
 
-
   const [selection, setSelection] = useState<ReportSection>('delivery');
   const [shift, setShift] = useState(0);
   const [report, setReport] = useState<string>();
@@ -35,20 +34,13 @@ export function ReportsWorkspace({ close }: { close: () => void }) {
   const sections = (Object.keys(reportSections) as ReportSection[]).filter((entry) => catalog.some(({ section }) => section === entry));
   const section = sections.includes(selection) ? selection : sections[0];
   const definition = catalog.find(({ id }) => id === report);
-  return <Screen workspace keyboard>
+  return <Screen workspace keyboard contentKey={report ?? 'catalog'} header={<>
+    {!definition ? <TextAction icon="back" label="Back to Profile" onPress={close} /> : null}
     <WorkspaceHeading title="Reports" />
+  </>}>
     <Animated.View style={[styles.content, arrival]}>
       {definition ? <ReportDashboard key={definition.id + '-' + role} definition={definition} role={role}
         exportAllowed={definition.canExport && capabilities.includes(reportAccess.export)} back={() => setReport(undefined)} /> : <>
-        <TextAction label="Back to Profile" material="glass" onPress={close} />
-
-
-
-
-
-
-
-
 
         {result.kind === 'loading' ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading reports…</Text> : null}
         {result.kind === 'error' ? <DeskReadError code={result.code} reload={reload} /> : null}

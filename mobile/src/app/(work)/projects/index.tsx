@@ -41,8 +41,7 @@ export default function ProjectsScreen() {
     setTerm(value.trim());
   }
 
-  return <Screen keyboard workspace>
-    <WorkspaceHeading title="Projects" />
+  return <Screen keyboard workspace header={<WorkspaceHeading title="Projects" />}>
     <View style={styles.content}>
       {canCreate ? <Action label="Create project" secondary testID="open-project-create" onPress={() => router.push('/projects/create')} /> : null}
       {canBrowsePublishing ? <TextAction label="Publish Project" testID="open-publishing" onPress={() => router.push('/projects/publishing')} /> : null}

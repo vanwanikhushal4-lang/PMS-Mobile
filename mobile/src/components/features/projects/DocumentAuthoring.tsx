@@ -157,11 +157,13 @@ function Editor({ id, scope, link, options, recordId, onBack, onSave }: {
   }
 
   return <View style={styles.form}>
+    <TextAction icon="back" label={step === 0 ? 'Back to linked record' : 'Back to details'}
+      disabled={busy || stale || unconfirmed} onPress={step === 0 ? onBack : () => { setError(''); setStep(0); }} />
+    <AccessRail labels={['Details', 'Files']} index={step} />
     <DetailRecord rows={[
       ['Purchase order', link.purchaseOrder], ...(scope === 'understanding' ? [['Requirement', link.reference] as const] : []),
       ['Product', link.suite + ' · ' + link.tool], ['Product manager', link.productManager], ['Function', link.function],
     ]} />
-    <AccessRail labels={['Details', 'Files']} index={step} />
     <Phase key={step} shift={step ? 14 : -10}>
       {step === 0 ? <>
         {documentFields[scope].map(([key, label]) => {
@@ -207,7 +209,6 @@ function Editor({ id, scope, link, options, recordId, onBack, onSave }: {
           else if (missingLead || missingDevelopers.length) setError('Remove any unavailable participants before continuing.');
           else { setError(''); setStep(1); }
         }} />
-        <TextAction label="Back to linked record" onPress={onBack} />
       </> : <>
         {documentFiles[scope].map(([kind, label], index) => <View key={kind} style={styles.file}>
           <Text style={type.body}>{label}{index ? ' (optional)' : ''}</Text>
@@ -221,7 +222,6 @@ function Editor({ id, scope, link, options, recordId, onBack, onSave }: {
         {stale ? <Action label="Reload document options" secondary onPress={onBack} />
           : <Action label={busy ? 'Working…' : unconfirmed ? 'Confirm submission' : recordId ? 'Resubmit document' : 'Submit for review'}
             testID="document-submit" icon="check" busy={busy} onPress={() => void submit()} />}
-        <TextAction label="Back to details" disabled={busy || stale || unconfirmed} onPress={() => { setError(''); setStep(0); }} />
       </>}
       {error ? <FormMessage message={error} /> : null}
     </Phase>

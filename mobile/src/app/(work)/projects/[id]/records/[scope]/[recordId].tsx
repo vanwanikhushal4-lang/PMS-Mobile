@@ -58,8 +58,7 @@ export default function ProjectRecordScreen() {
     else router.replace('/projects');
   }
 
-  return <Screen keyboard={visibleReview} workspace>
-    <BrandedTopBar><TextAction label={backLabel} onPress={back} /></BrandedTopBar>
+  return <Screen keyboard={visibleReview} workspace header={<BrandedTopBar><TextAction icon="back" label={backLabel} onPress={back} /></BrandedTopBar>}>
     <View style={styles.content}>
       <View style={styles.header}>
         {detail?.item.reference ? <Text style={type.eyebrow}>{title}</Text> : null}

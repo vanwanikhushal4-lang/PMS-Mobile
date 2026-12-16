@@ -33,10 +33,9 @@ export default function PurchaseOrderScreen() {
   const { result, reload } = useProtectedRead(read);
   const detail = result.kind === 'ready' ? result.data : null;
 
-  return <Screen workspace>
-    <BrandedTopBar>
-      <TextAction label="Purchase orders" onPress={() => router.canGoBack() ? router.back() : router.replace('/projects/publishing')} />
-    </BrandedTopBar>
+  return <Screen workspace header={<BrandedTopBar>
+      <TextAction icon="back" label="Purchase orders" onPress={() => router.canGoBack() ? router.back() : router.replace('/projects/publishing')} />
+    </BrandedTopBar>}>
     <View style={styles.content}>
       {result.kind === 'loading' ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading purchase order…</Text> : null}
       {result.kind === 'error' ? <OrderError code={result.code} reload={reload} /> : null}

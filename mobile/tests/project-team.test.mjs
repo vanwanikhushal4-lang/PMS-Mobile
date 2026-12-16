@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { create as createAxios } from 'axios';
 import { resolveApiConfig } from '../src/config/env.ts';
-import { employeeChoiceScope, readProjectStaffing, readTeamPage } from '../src/domain/projects/team-contract.ts';
+import { employeeChoiceScope, readProjectStaffing, readStaffingOptions, readTeamPage } from '../src/domain/projects/team-contract.ts';
 import { workQueues } from '../src/domain/tasks/work-queues.ts';
 import { createApiClient } from '../src/services/api/client.ts';
 
@@ -12,6 +12,7 @@ const manager = employee(17, null, 'Project Manager');
 const lead = employee(21, 17, 'Team Lead');
 const member = employee(42, 21, 'Analyst');
 const counts = { open: 2, completed: 1, overdue: 1 };
+const signedCursor = 'v1.MzA.fixture-signature_123';
 const projectPage = {
   scope: 'project', projectId: 84, total: 2, nextCursor: null,
   ancestors: [manager], items: [{ ...member, tasks: counts }, { ...lead, tasks: { open: 0, completed: 0, overdue: 0 } }],
@@ -44,6 +45,7 @@ test('project hierarchy preserves a partial branch and zero-task members, reject
   assert.throws(() => readTeamPage({ ...projectPage, ancestors: [{ ...manager, parentId: member.id }] }, { projectId: 84 }),
     { code: 'bad-response' });
   assert.throws(() => readTeamPage({ ...projectPage, nextCursor: 'c1' }, { projectId: 84 }, 'c1'), { code: 'bad-response' });
+  assert.equal(readTeamPage({ ...projectPage, nextCursor: signedCursor }, { projectId: 84 }).next, signedCursor);
 });
 
 test('the project glance displays task titles and status only under their verified assignee', async () => {
@@ -289,6 +291,49 @@ test('assignment choices verify project and task context and save by stable empl
   await api.reassignTask(grant, 71, options.revision, options.items[1].key, undefined, 84);
   reassignPage.taskId = 72;
   await assert.rejects(api.projectAssignees(grant, 84, { taskId: 71 }), { code: 'bad-response' });
+});
+
+test('project assignees retain the server’s signed cursor when loading more choices', async () => {
+  const person = (id) => ({ id, name: 'Employee ' + id });
+  const firstPage = { scope: 'project', projectId: 84, items: Array.from({ length: 30 }, (_, index) => person(index + 1)),
+    nextCursor: signedCursor };
+  let nextCursor = signedCursor;
+  const api = client((url) => {
+    assert.equal(url.pathname, '/api/mobile/tasks/assign-options');
+    assert.equal(url.searchParams.get('scope'), 'project');
+    assert.equal(url.searchParams.get('projectId'), '84');
+    const after = url.searchParams.get('after');
+    if (after === null) return { data: { ...firstPage, nextCursor } };
+    assert.equal(after, signedCursor);
+    return { data: { ...firstPage, items: [person(31)], nextCursor: null } };
+  });
+  const first = await api.projectAssignees(grant, 84, {});
+  assert.equal(first.items.length, 30);
+  assert.equal(first.next, signedCursor);
+  const second = await api.projectAssignees(grant, 84, { after: first.next });
+  assert.deepEqual(second.items.map(({ key }) => key), ['31']);
+  assert.equal(second.hasMore, false);
+  nextCursor = 'v1.MzA.invalid/cursor';
+  await assert.rejects(api.projectAssignees(grant, 84, {}), { code: 'bad-response' });
+});
+
+test('the Project Manager picker forwards the server’s signed cursor when loading more choices', async () => {
+  const person = (id) => ({ id, name: 'Employee ' + id, department: 'Marketing' });
+  const firstPage = { role: 'manager', items: Array.from({ length: 30 }, (_, index) => person(index + 1)), nextCursor: signedCursor };
+  const api = client((url) => {
+    assert.equal(url.pathname, '/api/mobile/projects/staffing-options');
+    assert.equal(url.searchParams.get('role'), 'manager');
+    const after = url.searchParams.get('after');
+    if (after === null) return { data: firstPage };
+    assert.equal(after, signedCursor);
+    return { data: { role: 'manager', items: [person(31)], nextCursor: null } };
+  });
+  const first = await api.staffingOptions(grant, 'manager', {});
+  assert.equal(first.items.length, 30);
+  assert.equal(first.next, signedCursor);
+  assert.deepEqual(await api.staffingOptions(grant, 'manager', { after: first.next }), { items: [person(31)], next: null });
+  assert.throws(() => readStaffingOptions(firstPage, 'manager', signedCursor), { code: 'bad-response' });
+  assert.throws(() => readStaffingOptions({ ...firstPage, nextCursor: 'invalid/cursor' }, 'manager'), { code: 'bad-response' });
 });
 
 test('staffing edits use authoritative employee IDs, revision and idempotency key', async () => {

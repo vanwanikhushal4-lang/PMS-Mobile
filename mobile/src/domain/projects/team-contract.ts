@@ -62,9 +62,8 @@ export function readProjectStaffing(value: unknown): ProjectStaffing {
 
 export function readStaffingOptions(value: unknown, role: StaffingRole, after?: string) {
   const body = asRecord(value);
-  if (body?.role !== role || !Array.isArray(body.items) || body.items.length > 30 ||
-    (body.nextCursor !== null && (typeof body.nextCursor !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(body.nextCursor)
-      || body.nextCursor === after || body.items.length === 0))) invalid();
+  if (body?.role !== role || !Array.isArray(body.items) || body.items.length > 30) invalid();
+  const next = continuation(body.nextCursor, body.items.length, after);
   const seen = new Set<number>();
   const items = body.items.map((value) => {
     const staff = staffOption(value);
@@ -72,7 +71,15 @@ export function readStaffingOptions(value: unknown, role: StaffingRole, after?: 
     seen.add(staff.id);
     return staff;
   });
-  return { items, next: body.nextCursor as string | null };
+  return { items, next };
+}
+
+function continuation(value: unknown, itemCount: number, after?: string): string | null {
+  if (value === null) return null;
+  // Spring returns versioned cursors in the form v1.<id>.<signature>.
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_.-]{1,128}$/.test(value)
+    || value === after || itemCount === 0) invalid();
+  return value;
 }
 
 function count(value: unknown): value is number {
@@ -126,9 +133,8 @@ export function readTeamPage(value: unknown, expected: { projectId: number } | {
     ? scope === 'project' && posInt(body?.projectId) === expected.projectId
     : body?.projectId === undefined && (expected.isMd ? scope === 'company' : scope === 'managed' || scope === 'team');
   if (!body || !scopeMatches || !count(body.total) || !Array.isArray(body.items) || !Array.isArray(body.ancestors) ||
-    body.items.length > 30 || body.ancestors.length > 90 || body.total < body.items.length ||
-    (body.nextCursor !== null && (typeof body.nextCursor !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(body.nextCursor)
-      || body.nextCursor === after || body.items.length === 0))) invalid();
+    body.items.length > 30 || body.ancestors.length > 90 || body.total < body.items.length) invalid();
+  const next = continuation(body.nextCursor, body.items.length, after);
 
   const people = new Map<number, { member: TeamMember; context: boolean }>();
   const tasks = new Set<number>();
@@ -160,5 +166,5 @@ export function readTeamPage(value: unknown, expected: { projectId: number } | {
   }
   for (const row of people.values()) if (!row.context) append(row.member.id);
   if (rows.length !== people.size) invalid();
-  return { total: body.total, next: body.nextCursor as string | null, rows };
+  return { total: body.total, next, rows };
 }

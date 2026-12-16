@@ -24,8 +24,7 @@ export default function DocumentAuthoringRoute() {
     else if (id) router.replace({ pathname: '/projects/[id]', params: { id, view: 'records' } });
     else router.replace('/projects');
   };
-  return <Screen workspace keyboard>
-    <BrandedTopBar><TextAction label="Back to records" onPress={back} /></BrandedTopBar>
+  return <Screen workspace keyboard header={<BrandedTopBar><TextAction icon="back" label="Back to records" onPress={back} /></BrandedTopBar>}>
     {id && scope && allowed && (params.recordId === undefined || recordId) ? <>
       <Text style={type.title} accessibilityRole="header">{recordId ? 'Revise ' : 'New '}{projectRecordTitles[scope].toLowerCase()}</Text>
       <DocumentAuthoring key={`${id}:${scope}:${recordId}`} id={id} scope={scope} recordId={recordId} onSave={(saved) =>

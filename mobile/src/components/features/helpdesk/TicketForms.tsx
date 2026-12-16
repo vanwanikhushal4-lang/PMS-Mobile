@@ -81,6 +81,7 @@ export function TicketCreateForm({ kind, role, allowBehalf, cancel, onSaved }: P
   }
 
   return <Phase shift={14}>
+    <TicketExit operation={operation} picking={attachment.busy} cancel={cancel} />
     <Text accessibilityRole="header" style={styles.heading}>{kind === 'problem' ? 'Raise a problem' : 'Report an incident'}</Text>
     {kind === 'incident' && !fieldsLocked ? <SearchField label={allowBehalf ? 'Find a requester or asset' : 'Find an asset'} placeholder="Name or asset tag"
       value={filter.draft} onChange={(draft) => setFilter((old) => ({ ...old, draft }))} onSubmit={() => {
@@ -125,7 +126,7 @@ export function TicketCreateForm({ kind, role, allowBehalf, cancel, onSaved }: P
         disabled={fieldsLocked} onSelect={(choice) => setAsset((old) => old?.id === choice.id ? undefined : choice)} /> : null}
     </> : null}
     <Evidence attachment={attachment} disabled={fieldsLocked} />
-    <TicketSubmit operation={operation} picking={attachment.busy} ready={!!options} onSubmit={submit} cancel={cancel} testID="ticket-submit-create" />
+    <TicketSubmit operation={operation} picking={attachment.busy} ready={!!options} onSubmit={submit} testID="ticket-submit-create" />
   </Phase>;
 }
 
@@ -156,6 +157,7 @@ export function TicketActionForm({ item, option, role, cancel, onSaved }: Props 
     }, attachment.asset, role, signal), onSaved, true);
   }
   return <Phase shift={16}>
+    <TicketExit operation={operation} picking={attachment.busy} cancel={cancel} />
     <Text accessibilityRole="header" style={styles.heading}>{ticketActions[option.action]}</Text>
     <Text style={type.caption}>{item.reference} · {item.subject}</Text>
     {assigns ? <DeskChoices label="Engineer" prefix="ticket-engineer" options={option.people} selected={candidate}
@@ -168,7 +170,7 @@ export function TicketActionForm({ item, option, role, cancel, onSaved }: Props 
     {option.action === 'record-fix' ? <Field label="Workaround (optional)" value={workaround} onChangeText={setWorkaround}
       maxLength={4096} multiline editable={!fieldsLocked} testID="ticket-workaround" /> : null}
     {option.file ? <Evidence attachment={attachment} disabled={fieldsLocked} /> : null}
-    <TicketSubmit operation={operation} picking={attachment.busy} ready onSubmit={submit} cancel={cancel} testID="ticket-submit-action" />
+    <TicketSubmit operation={operation} picking={attachment.busy} ready onSubmit={submit} testID="ticket-submit-action" />
   </Phase>;
 }
 
@@ -186,14 +188,18 @@ export function Evidence({ attachment, disabled, testID = 'ticket-pick-file' }: 
   </View>;
 }
 
-function TicketSubmit({ operation, ready, picking, onSubmit, cancel, testID }: {
-  operation: Request; ready: boolean; picking: boolean; onSubmit: () => void; cancel: () => void; testID: string;
+function TicketExit({ operation, picking, cancel }: { operation: Request; picking: boolean; cancel: () => void }) {
+  return <TextAction icon={operation.problem === 'stale' ? undefined : 'close'}
+    label={operation.problem === 'stale' ? 'Reload ticket' : 'Cancel'} disabled={picking || operation.busy} onPress={cancel} />;
+}
+
+function TicketSubmit({ operation, ready, picking, onSubmit, testID }: {
+  operation: Request; ready: boolean; picking: boolean; onSubmit: () => void; testID: string;
 }) {
   return <>
     {operation.message ? <FormMessage message={operation.message} /> : null}
     {operation.problem !== 'stale' ? <Action label={operation.problem === 'retry' ? 'Retry same change' : operation.busy ? 'Saving…' : 'Submit'}
       busy={!ready || picking || operation.busy} onPress={onSubmit} testID={testID} /> : null}
-    <TextAction label={operation.problem === 'stale' ? 'Reload ticket' : 'Cancel'} disabled={picking || operation.busy} onPress={cancel} />
   </>;
 }
 

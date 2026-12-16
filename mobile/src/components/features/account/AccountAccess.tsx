@@ -97,6 +97,7 @@ export function ContactEditor({ channel, revision, close, updated }: {
   }
 
   return <>
+    <TextAction icon="close" label="Cancel" disabled={busy} onPress={close} />
     <AccessRail labels={['New contact', 'Verification']} index={challenge ? 1 : 0} />
     <Phase key={challenge ? 'verify' : 'entry'} shift={10}>
       <Text accessibilityRole="header" style={type.body}>{email ? 'Change work email' : 'Change phone number'}</Text>
@@ -112,7 +113,6 @@ export function ContactEditor({ channel, revision, close, updated }: {
       {message ? <FormMessage message={message} /> : null}
       {!expired ? <Action label={busy ? 'Please wait…' : challenge ? 'Verify and save' : 'Send verification code'} testID="profile-contact-submit" busy={busy} onPress={submit} /> : null}
       {challenge ? <TextAction label="Request a new code" disabled={busy} onPress={startAgain} /> : null}
-      <TextAction label="Cancel" disabled={busy} onPress={close} />
     </Phase>
   </>;
 }
@@ -145,7 +145,7 @@ export function LoginHistory({ account, close }: { account?: AccountActivity; cl
   }, [id, before]);
   const { result, reload } = useProtectedRead(read);
   return <Phase>
-    <TextAction label={account ? 'Back to account activity' : 'Back to profile'} onPress={close} />
+    <TextAction icon="back" label={account ? 'Back to account activity' : 'Back to profile'} onPress={close} />
     <Text accessibilityRole="header" style={type.body}>{account ? `${account.displayName}’s login history` : 'My login history'}</Text>
     {result.kind === 'loading' ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading sign-ins…</Text> : null}
     {result.kind === 'error' ? <><FormMessage message={accountMessage(result.code)} /><TextAction label="Try again" onPress={reload} /></> : null}
@@ -194,7 +194,7 @@ export function AccountActivityPanel({ canReactivate, close }: { canReactivate: 
 
   if (history) return <LoginHistory account={history} close={() => setHistory(null)} />;
   return <Phase>
-    <TextAction label="Back to profile" onPress={close} disabled={busy} />
+    <TextAction icon="back" label="Back to profile" onPress={close} disabled={busy} />
     <Text accessibilityRole="header" style={type.body}>Account activity</Text>
     <View style={styles.actions}>
       {(Object.keys(filters) as AccountFilter[]).map((option) => <TextAction key={option} label={filters[option]} disabled={busy || filter === option}

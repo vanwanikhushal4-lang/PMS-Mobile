@@ -53,6 +53,45 @@ test('legacy PMS masters use suite-filtered tools and reuse the loaded catalog d
   assert.deepEqual(reads, [null, 'Security', 'Identity']);
 });
 
+test('project wizard loads suite, tool and customer choices independently', async () => {
+  const reads = [];
+  const customers = Array.from({ length: 31 }, (_, index) => 'Customer ' + (index + 1));
+  const client = clientWith((url) => {
+    assert.equal(url.pathname, '/api/mobile/masters/pms-options');
+    const suite = url.searchParams.get('productSuit');
+    reads.push(suite);
+    return [200, {
+      ...(suite ? {} : { customers: [...customers, customers[0]] }),
+      productSuites: ['Security', 'Identity'],
+      productTools: suite === 'Security' ? ['VPN'] : suite === 'Identity' ? [] : ['VPN', 'Unscoped tool'],
+      functions: ['DEVELOPMENT'], responsibilities: ['Developer'],
+    }];
+  });
+  const list = (field, filters) => client.projectCreateChoices(grant, { field, ...filters });
+  assert.deepEqual((await list('suites')).items, ['Security', 'Identity']);
+  assert.deepEqual((await list('tools', { suite: 'Security' })).items, ['VPN']);
+  const first = await list('customers', { suite: 'Security' });
+  assert.deepEqual(first.items, customers.slice(0, 30));
+  assert.equal(first.next, '30');
+  assert.deepEqual((await list('customers', { after: first.next })).items, ['Customer 31']);
+  assert.deepEqual((await list('customers', { query: ' CUSTOMER 31 ' })).items, ['Customer 31']);
+  assert.deepEqual((await list('tools', { suite: 'Identity' })).items, []);
+  assert.deepEqual((await list('functions')).items, ['DEVELOPMENT']);
+  assert.deepEqual((await list('responsibilities')).items, ['Developer']);
+  assert.deepEqual(reads, [null, 'Security', 'Identity']);
+});
+
+test('older context-based catalogs keep tools scoped to their suite', async () => {
+  const contexts = [
+    { customer: 'Northwind', suite: 'Security', tool: 'VPN' },
+    { customer: 'Fabrikam', suite: 'Identity', tool: 'Access Manager' },
+  ];
+  const client = clientWith(() => [200, { contexts }]);
+  assert.deepEqual((await client.projectCreateChoices(grant, { field: 'suites' })).items, ['Security', 'Identity']);
+  assert.deepEqual((await client.projectCreateChoices(grant, { field: 'tools', suite: 'Identity' })).items, ['Access Manager']);
+  assert.deepEqual((await client.projectCreateChoices(grant, { field: 'customers' })).items, ['Northwind', 'Fabrikam']);
+});
+
 test('missing masters use existing project combinations and partial catalogs preserve empty choices', async () => {
   const client = clientWith((url, req) => {
     if (url.pathname.endsWith('/projects')) return [200, {

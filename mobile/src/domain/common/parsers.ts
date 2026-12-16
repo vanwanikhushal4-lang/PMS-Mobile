@@ -65,5 +65,6 @@ export function submissionKey(): string {
 export function isCatalogCursor(value: unknown, more: boolean, after?: string): value is string | null | undefined {
   if (value === undefined) return after === undefined;
   if (!more) return value === null;
-  return typeof value === 'string' && /^[A-Za-z0-9_-]{12,256}$/.test(value) && value !== after;
+  return typeof value === 'string' && value.length >= 12 && value.length <= 256 && value !== after
+    && /^(?:[A-Za-z0-9_-]+|v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.test(value);
 }

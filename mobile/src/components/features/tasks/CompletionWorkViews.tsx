@@ -24,7 +24,7 @@ export function CompletionReviews({ close }: { close: () => void }) {
     apiClient?.completionReviews(grant, after, signal) ?? Promise.reject(new AuthError('unavailable')), [after]);
   const { result, reload } = useProtectedRead(read);
   return <View style={styles.content}>
-    <TextAction label="Back to work" onPress={close} />
+    <TextAction icon="back" label="Back to work" onPress={close} />
     {feedback ? <Text style={styles.title} accessibilityLiveRegion="polite">{feedback}</Text> : null}
     {result.kind === 'loading' ? <Text style={type.caption}>Loading completion reviews…</Text> : null}
     {result.kind === 'error' ? <>

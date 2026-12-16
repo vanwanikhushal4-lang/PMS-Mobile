@@ -41,16 +41,11 @@ export function OrderWorkspace({ initialId, close }: { initialId?: number; close
   const records = () => { setConfirmation(''); setSurface({ view: 'list' }); };
   const open = (id: number) => setSurface({ view: 'record', id });
   const openEditor = (operation: OrderAction, detail: OrderDetail) => setSurface({ view: 'edit', operation, detail });
-  return <Screen workspace keyboard>
+  return <Screen workspace keyboard contentKey={surface.view === 'record' ? surface.id : surface.view} header={<>
+    {close && surface.view === 'list' ? <TextAction icon="back" label="Back" onPress={close} /> : null}
     <WorkspaceHeading title="Orders and collections" />
+  </>}>
     <Animated.View style={[styles.content, arrival]}>
-      {close && surface.view === 'list' ? <TextAction label="Back" material="glass" onPress={close} /> : null}
-
-
-
-
-
-
 
       {confirmation ? <Phase><Text style={styles.success} accessibilityLiveRegion="polite">{confirmation}</Text></Phase> : null}
       {surface.view === 'list' ? <OrderList role={role} open={(id) => { setConfirmation(''); open(id); }}
@@ -128,7 +123,7 @@ function OrderDetailScreen({ id, role, back, edit, onExport }: {
     ?? Promise.reject(new AuthError('unavailable')), [id, role]);
   const { result, reload } = useProtectedRead(read);
   return <Phase shift={12}>
-    <TextAction label="Back to order register" onPress={back} testID="order-back" />
+    <TextAction icon="back" label="Back to order register" onPress={back} testID="order-back" />
     {result.kind === 'loading' ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading order…</Text> : null}
     {result.kind === 'error' ? <OrderReadError code={result.code} reload={reload} /> : null}
     {result.kind === 'ready' ? <>
@@ -171,6 +166,7 @@ function OrderExportForm({ spec, role, back }: { spec: OrderExportSpec; role?: O
       () => { if (!signal.aborted) setMessage(''); }), () => setMessage(''));
   }
   return <Phase shift={12}>
+    <TextAction icon="close" label="Cancel" disabled={operation.busy} onPress={back} />
     <Text accessibilityRole="header" style={styles.heading}>{spec.id ? 'Export order' : 'Export purchase orders'}</Text>
     <View style={styles.options}>
       {(['xlsx', 'zip'] as const).map((option) => <SalesChoice key={option} label={option === 'xlsx' ? 'Excel workbook' : 'ZIP archive'}
@@ -183,7 +179,6 @@ function OrderExportForm({ spec, role, back }: { spec: OrderExportSpec; role?: O
     {message && operation.busy ? <Text style={type.caption} accessibilityLiveRegion="polite">{message}</Text> : null}
     {operation.message ? <FormMessage message={operation.message} /> : null}
     <Action label={operation.busy ? 'Preparing…' : 'Open export'} testID="order-confirm-export" busy={operation.busy} onPress={submit} />
-    <TextAction label="Cancel" disabled={operation.busy} onPress={back} />
   </Phase>;
 }
 

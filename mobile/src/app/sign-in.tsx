@@ -152,11 +152,10 @@ export default function SignInScreen() {
   else if (stage.kind === 'reset-done') hint = 'Sign in again with your new password';
   const action = { account: 'Continue', mfa: 'Verify code', recover: 'Send recovery code', 'recover-code': 'Verify code', reset: 'Change password', 'reset-done': 'Back to sign in' }[stage.kind];
 
-  return <Screen keyboard>
+  return <Screen keyboard contentKey={stage.kind} header={<BrandedTopBar>
+    <TextAction icon="back" label="Back to PMS" testID="auth-back" onPress={() => router.replace('/')} />
+  </BrandedTopBar>}>
     <Animated.View style={[styles.head, arrival]}>
-      <BrandedTopBar>
-        <TextAction label="Back to PMS" testID="auth-back" onPress={() => router.replace('/')} />
-      </BrandedTopBar>
 
       {authConfig?.lanHttp && <View style={styles.environment}><Icon name="link" /><Text style={type.caption}>SCM on your local network</Text></View>}
       {authClient && <AccessRail labels={recovery ? ['Account', 'Recovery code', 'New password'] : ['Account', 'Verification']} index={stageIndex} />}

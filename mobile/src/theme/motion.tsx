@@ -47,13 +47,13 @@ export function useArrival(delay: number, lift = 18) {
   useFocusEffect(useCallback(() => {
     if (reduced) { phase.setValue(1); return; }
     const entrance = Animated.timing(phase, {
-      toValue: 1, delay, duration: 580, easing: Easing.bezier(0.16, 1, 0.3, 1), useNativeDriver: true,
+      toValue: 1, delay, duration: 420, easing: Easing.bezier(0.16, 1, 0.3, 1), useNativeDriver: true, isInteraction: false,
     });
     entrance.start();
     return () => entrance.stop();
   }, [delay, phase, reduced]));
   return {
-    opacity: reduced ? 1 : phase,
+    opacity: reduced ? 1 : phase.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
     transform: [{ translateY: reduced ? 0 : phase.interpolate({ inputRange: [0, 1], outputRange: [lift, 0] }) }],
   };
 }

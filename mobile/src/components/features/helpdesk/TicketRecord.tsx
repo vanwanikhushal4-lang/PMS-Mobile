@@ -37,7 +37,7 @@ export function TicketRecord({ target, role, back, open, edit }: {
   const { result, reload } = useProtectedRead(read);
   const item = result.kind === 'ready' ? result.data : null;
   return <Phase shift={12}>
-    <TextAction label="Back to tickets" testID="ticket-back" onPress={back} />
+    <TextAction icon="back" label="Back to tickets" testID="ticket-back" onPress={back} />
     {result.kind === 'loading' ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading ticket…</Text> : null}
     {result.kind === 'error' ? <DeskReadError code={result.code} reload={reload} /> : null}
     {item ? <>

@@ -22,8 +22,7 @@ import { StyleSheet, Text, View } from 'react-native';
 export default function ProfileScreen() {
   const { state } = useSession();
   if (state.kind !== 'active') return null;
-  return <Screen workspace keyboard>
-    <WorkspaceHeading title="Profile" />
+  return <Screen workspace keyboard header={<WorkspaceHeading title="Profile" />}>
     <View style={styles.content}>
       <Profile key={state.grant.sessionToken} identity={state.session.identity} />
     </View>
@@ -154,13 +153,13 @@ function PasswordEditor({ grant, expire, close, onSaved }: {
   }
 
   return <Phase>
+    <TextAction icon="close" label="Cancel" disabled={busy} onPress={close} />
     <Text accessibilityRole="header" style={type.body}>Change password</Text>
     <Field label="Current password" value={oldPassword} onChangeText={setOldPassword} secret editable={!busy} testID="profile-old-password" />
     <Field label="New password" value={newPassword} onChangeText={setNewPassword} secret editable={!busy} testID="profile-new-password" />
     <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} secret editable={!busy} testID="profile-confirm-password" />
     {error ? <FormMessage message={error} /> : null}
     <Action label={busy ? 'Updating…' : 'Update password'} busy={busy} onPress={() => void save()} testID="profile-password-submit" />
-    <TextAction label="Cancel" disabled={busy} onPress={close} />
   </Phase>;
 }
 

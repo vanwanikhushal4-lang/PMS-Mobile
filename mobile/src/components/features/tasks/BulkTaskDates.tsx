@@ -81,6 +81,7 @@ export function BulkTaskDates({ approve, items, cancel, onSaved, onStale }: {
 
   const visible = approve ? items.filter((task) => task.dateReview?.canApprove) : items;
   return <Phase shift={16}>
+    {review ? <TextAction icon="back" label="Back to selection" disabled={busy} onPress={() => setReview(false)} /> : null}
     <AccessRail labels={steps} index={review ? 1 : 0} />
     {error ? <FormMessage message={error} /> : null}
     {review ? <Phase key="review" shift={20}>
@@ -92,7 +93,6 @@ export function BulkTaskDates({ approve, items, cancel, onSaved, onStale }: {
       </View>)}
       <Action label={busy ? 'Saving…' : (approve ? 'Approve ' : 'Send ') + selected.length + ' requests'} busy={busy}
         icon="check" testID="date-batch-submit" onPress={() => void submit()} />
-      <TextAction label="Back to selection" disabled={busy} onPress={() => setReview(false)} />
     </Phase> : <Phase key="selection" shift={-12}>
       <View style={styles.card}>
         <Text style={styles.title} accessibilityLiveRegion="polite">{selected.length} selected</Text>

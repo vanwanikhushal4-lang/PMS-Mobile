@@ -1,15 +1,15 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode, type RefObject } from 'react';
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ColorValue } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { GlassLayer, NativeTabBar, useGlassControls } from './Glass';
+import { GlassLayer, TabBarMode, useGlassControls } from './Glass';
 import { useReducedMotion } from '../../theme/motion';
 import { createThemedStyles, usePalette } from '../../theme/theme';
 
-export function Icon({ name, size = 18, tint, filled = false }: { name: 'arrow' | 'back' | 'refresh' | 'link' | 'lock' | 'check' | 'eye' | 'eye-off' | 'exit' | 'home' | 'projects' | 'work' | 'briefcase' | 'service' | 'profile' | 'search' | 'bookmark' | 'sun' | 'moon'; size?: number; tint?: ColorValue; filled?: boolean }) {
+export function Icon({ name, size = 18, tint, filled = false }: { name: 'arrow' | 'back' | 'close' | 'refresh' | 'link' | 'lock' | 'check' | 'eye' | 'eye-off' | 'exit' | 'home' | 'projects' | 'work' | 'briefcase' | 'service' | 'profile' | 'search' | 'bookmark' | 'sun' | 'moon'; size?: number; tint?: ColorValue; filled?: boolean }) {
   const color = usePalette();
   const path = {
-    arrow: 'M4 12h15m-6-6 6 6-6 6', back: 'M20 12H5m6 6-6-6 6-6',
+    arrow: 'M4 12h15m-6-6 6 6-6 6', back: 'M20 12H5m6 6-6-6 6-6', close: 'M6 6l12 12M18 6 6 18',
     refresh: 'M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5m-4 4a8 8 0 0 0 14 5l3-3m0 5v-5h-5',
     link: 'm10 13 4-4m-7 2-3 3a4 4 0 0 0 6 6l3-3m-2-10 3-3a4 4 0 0 1 6 6l-3 3',
     lock: 'M7 10V7a5 5 0 0 1 10 0v3m-11 0h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2m6 5v2',
@@ -38,14 +38,22 @@ export function useScrollToFocusedInput() {
   return useContext(ScrollToFocusedInput);
 }
 
-export function Screen({ children, keyboard = false, workspace = false }: PropsWithChildren<{ keyboard?: boolean; workspace?: boolean }>) {
+export function Screen({ children, keyboard = false, workspace = false, inModal = false, header, footer, contentKey, scrollRef: suppliedScrollRef }: PropsWithChildren<{
+  keyboard?: boolean; workspace?: boolean; scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
+  inModal?: boolean; header?: ReactNode; footer?: ReactNode; contentKey?: string | number;
+}>) {
   const styles = useStyles();
-  const nativeTabBar = useContext(NativeTabBar);
+  const layoutTabBar = useContext(TabBarMode);
+  const tabBar = inModal ? 'hidden' : layoutTabBar;
   const { bottom } = useSafeAreaInsets();
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const ownScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollRef = suppliedScrollRef ?? ownScrollRef;
   const viewportHeight = useRef(0);
   const scrollY = useRef(0);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  useLayoutEffect(() => {
+    if (contentKey !== undefined) scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [contentKey, scrollRef]);
 
   const scrollFocusedIntoView = useCallback(() => {
     if (!keyboard || Platform.OS === 'web') return;
@@ -71,7 +79,7 @@ export function Screen({ children, keyboard = false, workspace = false }: PropsW
       },
       () => {},
     );
-  }, [keyboard]);
+  }, [keyboard, scrollRef]);
 
   useEffect(() => {
     if (!keyboard || Platform.OS === 'web') return;
@@ -90,13 +98,16 @@ export function Screen({ children, keyboard = false, workspace = false }: PropsW
 
   // The floating bar can overlap a scroll view nested in a project stack.
   // Reserve room at the end while keeping content visible underneath the glass on scroll.
-  const tabClearance = workspace && nativeTabBar ? { paddingBottom: bottom + 88 } : undefined;
+  const tabClearance = tabBar === 'native' && !keyboardVisible ? { paddingBottom: bottom + 88 } : undefined;
+  const safeEdges = tabBar !== 'hidden' || keyboardVisible ? ['top', 'left', 'right'] as const : undefined;
+  const frameStyle = [styles.frame, workspace && styles.workspaceFrame];
   return <View style={styles.root}>
-    <KeyboardAvoidingView style={styles.safe} enabled={keyboard} behavior={keyboard ? 'padding' : undefined}>
-      <SafeAreaView style={styles.safe} edges={workspace || keyboardVisible ? ['top', 'left', 'right'] : undefined}>
+    <KeyboardAvoidingView style={styles.safe} enabled={keyboard} behavior={keyboard && Platform.OS === 'ios' ? 'padding' : undefined}>
+      <SafeAreaView style={styles.safe} edges={safeEdges}>
+        {header ? <View style={[frameStyle, styles.header]}>{header}</View> : null}
         <ScrollToFocusedInput.Provider value={keyboard ? scrollFocusedIntoView : null}>
           <ScrollView ref={scrollRef}
-            contentContainerStyle={[styles.content, workspace && styles.workspace, tabClearance]}
+            contentContainerStyle={[frameStyle, styles.content, !!header && styles.withHeader, tabClearance]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             scrollEventThrottle={16}
@@ -108,6 +119,7 @@ export function Screen({ children, keyboard = false, workspace = false }: PropsW
             {children}
           </ScrollView>
         </ScrollToFocusedInput.Provider>
+        {footer && !keyboardVisible ? <View style={[frameStyle, styles.footer]}>{footer}</View> : null}
       </SafeAreaView>
     </KeyboardAvoidingView>
   </View>;
@@ -166,8 +178,12 @@ export const useTypography = createThemedStyles((color) => ({
 const useStyles = createThemedStyles((color) => ({
   root: { flex: 1, backgroundColor: color.base },
   safe: { flex: 1 },
-  content: { flexGrow: 1, width: '100%', maxWidth: 525, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
-  workspace: { maxWidth: 920, paddingHorizontal: 20, paddingTop: 12 },
+  frame: { width: '100%', maxWidth: 525, alignSelf: 'center', paddingHorizontal: 24 },
+  workspaceFrame: { maxWidth: 920, paddingHorizontal: 20 },
+  content: { flexGrow: 1, paddingTop: 16, paddingBottom: 24 },
+  withHeader: { paddingTop: 10 },
+  header: { paddingTop: 8, paddingBottom: 8, gap: 8 },
+  footer: { paddingTop: 10, paddingBottom: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.edge },
   action: { minHeight: 48, paddingVertical: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderRadius: 8 },
   glassAction: { minHeight: 52, borderRadius: 26, paddingHorizontal: 20 },
   primary: { backgroundColor: color.lightButton },

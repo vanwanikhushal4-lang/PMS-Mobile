@@ -140,7 +140,7 @@ function SpecialistRecord({ kind, id, role, back, onSaved }: {
       onSaved(saved, option.action);
     }} />;
   return <Phase shift={16}>
-    <TextAction label="Back to records" testID="specialist-back" onPress={back} />
+    <TextAction icon="back" label="Back to records" testID="specialist-back" onPress={back} />
     {result.kind === 'loading' ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading record…</Text> : null}
     {result.kind === 'error' ? <>
       <FormMessage message={specialistError(result.code)} />

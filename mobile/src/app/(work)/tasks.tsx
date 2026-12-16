@@ -54,17 +54,14 @@ export default function AssignedTasksScreen() {
   const canReadSpecialist = canOpenSpecialist(capabilities);
   const canReview = capabilities.includes('tasks.completion.review');
 
-  if (reviewing && canReview) return <Screen workspace keyboard>
-    <WorkspaceHeading title="Completion reviews" />
+  if (reviewing && canReview) return <Screen workspace keyboard header={<WorkspaceHeading title="Completion reviews" />}>
     <View style={styles.content}><CompletionReviews close={() => setReviewing(false)} /></View>
   </Screen>;
 
-  if (canReadSpecialist && (specialist || (!hasQueues && !canReadActivity))) return <Screen workspace keyboard>
-    <WorkspaceHeading title="Specialist work" />
+  if (canReadSpecialist && (specialist || (!hasQueues && !canReadActivity))) return <Screen workspace keyboard header={<WorkspaceHeading title="Specialist work" />}>
     <View style={styles.content}><SpecialistWorkspace capabilities={capabilities} close={hasQueues || canReadActivity ? () => setSpecialist(false) : undefined} /></View>
   </Screen>;
-  if (!hasQueues && canReadActivity) return <Screen workspace>
-    <WorkspaceHeading title={workspaceTitle} />
+  if (!hasQueues && canReadActivity) return <Screen workspace header={<WorkspaceHeading title={workspaceTitle} />}>
     <View style={styles.content}>
       {canReadSpecialist ? <TextAction label="Specialist work" material="glass" onPress={() => setSpecialist(true)} /> : null}
       {canReview ? <TextAction label="Completion reviews" onPress={() => setReviewing(true)} /> : null}
@@ -73,8 +70,8 @@ export default function AssignedTasksScreen() {
   </Screen>;
   if (!hasQueues && !canReview) return null;
 
-  return <Screen workspace keyboard>
-    <WorkspaceHeading title={creating ? 'Create task' : workspaceTitle} />
+  return <Screen workspace keyboard contentKey={creating ? 'create' : activity ? 'activity' : queue}
+    header={<WorkspaceHeading title={creating ? 'Create task' : activity ? 'Task activity' : workspaceTitle} />}>
     {creating ? <View style={styles.content}><StandaloneTaskForm cancel={() => setCreating(false)} onDone={(id) => {
       setView({ queue: 'By me', task: id });
       setCreating(false);

@@ -23,7 +23,7 @@ import { createThemedStyles } from '../../../theme/theme';
 type EditorProps = { detail?: OrderDetail; operation: OrderOperation; role?: OrderRole; cancel: () => void; onSaved: (detail: OrderDetail) => void };
 type SubmitProps = {
   disabled: boolean; message: string; submit: (payload: OrderPayload) => void; error: (message: string) => void;
-  files: OrderPickedFiles; pick: (slot: OrderFileSlot) => void; clear: (slot: OrderFileSlot) => void; footer: React.ReactNode;
+  files: OrderPickedFiles; pick: (slot: OrderFileSlot) => void; clear: (slot: OrderFileSlot) => void;
 };
 const emptyOptions: OrderOptions = { proposals: [], projects: [], sales: [], collections: [], implementors: [] };
 const needOptions = new Set<OrderOperation>(['create', 'repair-sales', 'manual-edit', 'submit-ab', 'resubmit-collections', 'submit-c', 'edit-c']);
@@ -67,10 +67,11 @@ export function OrderEditor({ detail, operation, role, cancel, onSaved }: Editor
       void request.run((grant, signal) => writeOrder(grant, { operation, id: detail?.id, revision: detail?.revision, requestKey, payload },
         files, role, signal), onSaved, true);
     },
-    footer: <TextAction label={request.problem === 'stale' ? 'Reload order' : 'Cancel'} disabled={request.busy || picking} onPress={cancel} />,
   };
 
   return <Phase shift={16}>
+    <TextAction icon={request.problem === 'stale' ? undefined : 'close'} label={request.problem === 'stale' ? 'Reload order' : 'Cancel'}
+      disabled={request.busy || picking} onPress={cancel} />
     <Text accessibilityRole="header" style={styles.heading}>{operation === 'create' ? 'New purchase order' : orderActions[operation]}</Text>
     {detail ? <Text style={type.caption}>{detail.reference} · {detail.customer}</Text> : null}
     {['create', 'repair-sales', 'manual-edit'].includes(operation) && !locked ? <SearchField label="Find an approved quote"
@@ -91,7 +92,7 @@ export function OrderEditor({ detail, operation, role, cancel, onSaved }: Editor
         : (operation === 'submit-c' || operation === 'edit-c') && detail ? <FormCEditor detail={detail} options={data}
           form={props} blocked={request.problem === 'stale'} busy={request.busy} retry={request.problem === 'retry'} />
         : detail ? <OtherAction detail={detail} operation={operation} form={props}
-          blocked={request.problem === 'stale'} busy={request.busy || picking} retry={request.problem === 'retry'} /> : props.footer}
+          blocked={request.problem === 'stale'} busy={request.busy || picking} retry={request.problem === 'retry'} /> : null}
     </>
   </Phase>;
 }
@@ -102,7 +103,6 @@ function Confirm({ form, blocked, busy, retry, onPress }: FormProps & { onPress:
   return <>
     {form.message ? <FormMessage message={form.message} /> : null}
     {!blocked ? <Action testID="order-submit" label={retry ? 'Retry same change' : busy ? 'Working…' : 'Confirm'} busy={busy} onPress={onPress} /> : null}
-    {form.footer}
   </>;
 }
 

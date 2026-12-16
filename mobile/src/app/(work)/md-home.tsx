@@ -97,8 +97,7 @@ function Dashboard({ capabilities }: { capabilities: readonly string[] }) {
   const update = result.kind === 'loading' ? (data ? 'Refreshing…' : 'Loading figures…')
     : result.kind === 'error' ? 'Couldn’t load dashboard figures.' : '';
 
-  return <Screen workspace>
-    <WorkspaceHeading title="MD Home" />
+  return <Screen workspace header={<WorkspaceHeading title="MD Home" />}>
     <View style={styles.content}>
       {canReview ? <Animated.View style={[styles.hero, heroArrival]}>
         <LinearGradient colors={mode === 'dark' ? ['#14273C', '#203E5E'] : ['#132C4B', '#1D4E79']}

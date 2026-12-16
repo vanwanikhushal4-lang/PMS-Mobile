@@ -36,7 +36,6 @@ export function HelpdeskWorkspace({ initialSection, initialTarget, close }: { in
   const styles = useStyles();
   const arrival = useArrival(45, 14);
 
-
   const [chosen, setChosen] = useState<DeskSection>(initialSection ?? 'personal');
   const [direction, setDirection] = useState(0);
   const [panel, setPanel] = useState<Panel>(initialTarget ? { type: 'record', target: initialTarget } : { type: 'sections' });
@@ -59,30 +58,24 @@ export function HelpdeskWorkspace({ initialSection, initialTarget, close }: { in
     setConfirmation(item.reference + ' · ' + item.status);
     open(item);
   };
-  const navigationVisible = panel.type === 'sections' || panel.type === 'record';
   const targetIsAvailable = (target: TicketTarget) => target.kind === 'problem'
     ? allowed.includes('problems') : allowed.some((item) => item === 'personal' || item === 'staff' || item === 'vip');
   const lanes: readonly string[] = ['personal', 'staff', 'vip', 'problems'];
   const listHeading = section === 'problems' ? 'Raise a problem' : 'Report an incident';
 
-  return <Screen workspace keyboard>
+  return <Screen workspace keyboard contentKey={panel.type === 'record' ? ('id' in panel.target ? panel.target.id : panel.target.reference) : panel.type} header={<>
+    {panel.type === 'sections' ? <TextAction icon="back" label="Service overview" testID="desk-overview" onPress={close} /> : null}
     <WorkspaceHeading title="Service desk" />
+  </>}>
     <Animated.View style={[styles.content, arrival]}>
-      {panel.type === 'sections' ? <TextAction label="Service overview" material="glass" testID="desk-overview" onPress={close} /> : null}
-      {navigationVisible ? <>
+      {panel.type === 'sections' ? <>
         <View style={styles.wrap}>
-          {allowed.map((item, index) => <SalesChoice key={item} label={deskSectionLabels[item]} selected={section === item && panel.type === 'sections'}
+          {allowed.map((item, index) => <SalesChoice key={item} label={deskSectionLabels[item]} selected={section === item}
             testID={'desk-section-' + item} onPress={() => {
               setDirection(index >= allowed.indexOf(section) ? 14 : -14);
               setChosen(item); lobby();
             }} />)}
         </View>
-
-
-
-
-
-
 
       </> : null}
       {confirmation ? <Phase><Text style={styles.success} accessibilityLiveRegion="polite">{confirmation}</Text></Phase> : null}
@@ -99,7 +92,7 @@ export function HelpdeskWorkspace({ initialSection, initialTarget, close }: { in
       {panel.type === 'record' ? targetIsAvailable(panel.target) ? <TicketRecord
         key={String(role) + '-' + panel.target.kind + '-' + ('id' in panel.target ? panel.target.id : panel.target.reference)}
         target={panel.target} role={role} back={lobby} open={open} edit={(item, option) => setPanel({ type: 'action', item, option })} /> : <Phase>
-        <Text style={type.body}>This ticket is unavailable to your account.</Text><TextAction label="Back to tickets" onPress={lobby} />
+        <Text style={type.body}>This ticket is unavailable to your account.</Text><TextAction icon="back" label="Back to tickets" onPress={lobby} />
       </Phase> : null}
       {panel.type === 'create' ? <TicketCreateForm key={panel.kind} kind={panel.kind} role={role} allowBehalf={canBehalf} cancel={lobby} onSaved={finish} /> : null}
       {panel.type === 'action' ? <TicketActionForm key={panel.item.id + '-' + panel.option.action} item={panel.item} option={panel.option}

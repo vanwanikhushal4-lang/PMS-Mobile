@@ -49,10 +49,9 @@ export default function ProjectDetailScreen() {
   const item = result.kind === 'ready' ? result.data : result.kind === 'loading' ? lastReady : null;
   const missing = result.kind === 'error' && (result.code === 'not-found' || result.code === 'forbidden');
 
-  return <Screen keyboard workspace>
-    <BrandedTopBar>
-      <TextAction label="All projects" onPress={() => router.canGoBack() ? router.back() : router.replace('/projects')} />
-    </BrandedTopBar>
+  return <Screen keyboard workspace header={<BrandedTopBar>
+      <TextAction icon="back" label="All projects" onPress={() => router.canGoBack() ? router.back() : router.replace('/projects')} />
+    </BrandedTopBar>}>
     <View style={styles.content}>
       {item ? <Phase>
         {created === '1' ? <Text accessibilityLiveRegion="polite" style={styles.success}>Project created</Text> : null}

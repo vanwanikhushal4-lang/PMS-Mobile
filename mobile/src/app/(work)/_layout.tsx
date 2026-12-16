@@ -1,4 +1,4 @@
-import { Tabs } from 'expo-router';
+import { Tabs, usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { View } from 'react-native';
 
@@ -12,7 +12,7 @@ import { teamAccess } from '../../domain/projects/team-contract';
 import { canReadDirectReports } from '../../domain/tasks/tasks-contract';
 import { hasServiceTab } from '../../domain/helpdesk/workspace-contract';
 import { isManagingDirector } from '../../domain/projects/md-home';
-import { hasNativeGlass, NativeTabBar } from '../../components/reusable/Glass';
+import { hasNativeGlass, TabBarMode } from '../../components/reusable/Glass';
 import { Icon } from '../../components/reusable/Primitives';
 import { useReducedMotion } from '../../theme/motion';
 import { usePalette } from '../../theme/theme';
@@ -23,6 +23,8 @@ export default function WorkLayout() {
   const color = usePalette();
   const { state } = useSession();
   const reduced = useReducedMotion();
+  const pathname = usePathname();
+  const projectSubpage = pathname.startsWith('/projects/');
   if (state.kind !== 'active') return null;
   const { capabilities, role } = state.session.identity;
   const canOpenWork = capabilities.includes(assignedByMe) || capabilities.includes(assignedToMe) || capabilities.includes(taskActivityRead)
@@ -33,8 +35,9 @@ export default function WorkLayout() {
   const canOpenMdHome = isManagingDirector(role);
   const workTabLabel = canOpenMdHome ? 'Team' : 'My work';
   if (hasNativeGlass()) {
-    return <NativeTabBar.Provider value>
-      <NativeTabs tintColor={color.blue} minimizeBehavior={reduced ? 'never' : 'onScrollDown'}>
+    return <TabBarMode.Provider value={projectSubpage ? 'hidden' : 'native'}>
+      <NativeTabs tintColor={color.blue} hidden={projectSubpage} disableHiddenAnimation={reduced}
+        minimizeBehavior={reduced ? 'never' : 'onScrollDown'}>
       <NativeTabs.Trigger name="md-home" disableAutomaticContentInsets hidden={!canOpenMdHome} testID="tab-md-home">
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
@@ -60,15 +63,16 @@ export default function WorkLayout() {
         <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       </NativeTabs>
-    </NativeTabBar.Provider>;
+    </TabBarMode.Provider>;
   }
-  return <View style={{ flex: 1 }}>
+  return <TabBarMode.Provider value={projectSubpage ? 'hidden' : 'inline'}><View style={{ flex: 1 }}>
     <Tabs screenOptions={{
     headerShown: false,
     animation: reduced ? 'none' : 'fade',
     tabBarActiveTintColor: color.blue,
     tabBarInactiveTintColor: color.subtle,
-    tabBarStyle: { backgroundColor: color.panel, borderTopColor: color.edge },
+    tabBarHideOnKeyboard: true,
+    tabBarStyle: { backgroundColor: color.panel, borderTopColor: color.edge, display: projectSubpage ? 'none' : 'flex' },
     tabBarLabelStyle: { fontWeight: '600' },
     sceneStyle: { backgroundColor: color.base },
   }}>
@@ -94,5 +98,5 @@ export default function WorkLayout() {
     <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarButtonTestID: 'tab-profile',
       tabBarIcon: ({ color }) => <Icon name="profile" tint={color} size={23} /> }} />
     </Tabs>
-  </View>;
+  </View></TabBarMode.Provider>;
 }

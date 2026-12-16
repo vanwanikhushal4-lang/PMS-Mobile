@@ -130,8 +130,7 @@ export default function KickoffScheduleScreen() {
     }
   }
 
-  return <Screen keyboard workspace>
-    <BrandedTopBar><TextAction label="Understanding document" onPress={back} /></BrandedTopBar>
+  return <Screen keyboard workspace header={<BrandedTopBar><TextAction icon="back" label="Understanding document" onPress={back} /></BrandedTopBar>}>
     <View style={styles.page}>
       <Text accessibilityRole="header" style={type.title}>Schedule kickoff</Text>
       {result.kind === 'error' ? <>

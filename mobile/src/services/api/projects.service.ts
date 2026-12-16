@@ -16,6 +16,12 @@ function stringArray(value: unknown, keys: readonly string[]): string[] {
 }
 
 type PmsCatalog = { contexts: TaskContext[]; functions: string[]; responsibilities: string[]; source: 'masters' | 'projects' };
+type PmsChoices = Pick<PmsCatalog, 'functions' | 'responsibilities'> & {
+  suites: string[];
+  tools: string[];
+  customers: string[];
+};
+type PmsLists = PmsChoices & Pick<PmsCatalog, 'source'> & { contexts: TaskContext[] | null };
 
 function catalogContexts(rows: Record<string, unknown>[]) {
   const contexts = new Map<string, TaskContext>();
@@ -44,6 +50,7 @@ function readProgress(value: unknown): ProjectProgress | undefined {
 export function createMastersAndProjectsService(http: HttpClient) {
   const favoriteIds = new Set<number>();
   let recentCatalog: { session: string; suite?: string; until: number; data: PmsCatalog } | undefined;
+  let recentLists: { session: string; entries: Map<string, { until: number; data: PmsLists }> } | undefined;
 
   function mapProject(row: Record<string, unknown>, id: number): Project {
     const favorite = typeof row.favorite === 'boolean' ? row.favorite : favoriteIds.has(id);
@@ -63,20 +70,23 @@ export function createMastersAndProjectsService(http: HttpClient) {
     };
   }
 
-  async function fetchPmsCatalog(grant: Grant, productSuit?: string, signal?: AbortSignal): Promise<PmsCatalog> {
-    const readMaster = (suite: string | undefined) => readOptionPayload(http, ENDPOINTS.masters.pmsOptions, {
-      query: { productSuit: suite }, signal, token: grant.sessionToken,
-    });
+  async function fetchPmsLists(grant: Grant, productSuit?: string, signal?: AbortSignal): Promise<PmsLists> {
     let data;
     try {
-      data = await readMaster(productSuit);
+      data = await readOptionPayload(http, ENDPOINTS.masters.pmsOptions, {
+        query: { productSuit }, signal, token: grant.sessionToken,
+      });
     } catch (error) {
       if (!(error instanceof AuthError) || error.code !== 'not-found') throw error;
       const projects = await readOptionPayload(http, ENDPOINTS.projects.root, { signal, token: grant.sessionToken });
       const rows = asList(projects, ['projects', 'items', 'data']).filter((row) =>
         !productSuit || firstStr(row, ['suite', 'productSuit', 'productSuite', 'suit']) === productSuit);
+      const contexts = catalogContexts(rows);
       return {
-        contexts: catalogContexts(rows),
+        contexts,
+        suites: stringArray(contexts, ['suite']),
+        tools: stringArray(contexts, ['tool']),
+        customers: stringArray(contexts, ['customer']),
         functions: stringArray(rows, ['function', 'functionName']),
         responsibilities: stringArray(rows, ['responsibility']),
         source: 'projects',
@@ -84,26 +94,53 @@ export function createMastersAndProjectsService(http: HttpClient) {
     }
     const body = asRecord(data) ?? {};
     const explicit = body.contexts ?? body.combinations ?? body.products ?? body.items ?? (Array.isArray(data) ? data : undefined);
-    const contexts = catalogContexts(asList(explicit));
-    if (explicit === undefined) {
-      if (!Array.isArray(body.customers)) throw new AuthError('bad-response');
-      const customers = stringArray(body.customers, ['name', 'customerName', 'label']);
-      const suites = productSuit ? [productSuit] : stringArray(body.productSuits ?? body.productSuites ?? body.suites, ['name', 'productSuit', 'label']);
-      for (let offset = 0; customers.length && offset < suites.length; offset += 4) {
-        const group = await Promise.all(suites.slice(offset, offset + 4).map(async (suite) => {
-          const scoped = productSuit ? body : asRecord(await readMaster(suite)) ?? {};
-          const tools = stringArray(scoped.productTools ?? scoped.tools, ['name', 'productTool', 'label']);
-          return customers.flatMap((customer) => tools.map((tool) => ({ customer, suite, tool })));
-        }));
-        for (const combinations of group) contexts.push(...combinations);
-      }
+    const toolChoices = body.productTools ?? body.tools;
+    if (explicit === undefined && !Array.isArray(body.customers) && !(productSuit && Array.isArray(toolChoices))) {
+      throw new AuthError('bad-response');
     }
+    const contexts = explicit === undefined ? null
+      : catalogContexts(asList(explicit)).filter((item) => !productSuit || item.suite === productSuit);
     return {
       contexts,
+      suites: stringArray(body.productSuits ?? body.productSuites ?? body.suites ?? contexts, ['name', 'productSuit', 'suite', 'label']),
+      tools: productSuit && contexts !== null ? stringArray(contexts, ['tool'])
+        : stringArray(toolChoices ?? contexts, ['name', 'productTool', 'tool', 'label']),
+      customers: stringArray(body.customers ?? contexts, ['name', 'customerName', 'customer', 'label']),
       functions: stringArray(body.functions ?? body.functionNames, ['name', 'functionName', 'label']),
       responsibilities: stringArray(body.responsibilities, ['name', 'label']),
       source: 'masters',
     };
+  }
+
+  async function readPmsLists(grant: Grant, productSuit?: string, signal?: AbortSignal) {
+    if (recentLists?.session !== grant.sessionToken) recentLists = { session: grant.sessionToken, entries: new Map() };
+    const { entries } = recentLists;
+    const key = productSuit ?? '';
+    const cached = entries.get(key);
+    if (!signal?.aborted && cached && cached.until > Date.now()) return cached.data;
+    const data = await fetchPmsLists(grant, productSuit, signal);
+    if (!signal?.aborted) {
+      entries.set(key, { until: Math.min(grant.expiresAt, Date.now() + 30_000), data });
+    }
+    return data;
+  }
+
+  async function fetchPmsCatalog(grant: Grant, productSuit?: string, signal?: AbortSignal): Promise<PmsCatalog> {
+    const lists = await readPmsLists(grant, productSuit, signal);
+    const { customers, functions, responsibilities, source } = lists;
+    const contexts = lists.contexts ?? [];
+    if (lists.contexts === null) {
+      const suites = productSuit ? [productSuit] : lists.suites;
+      for (let offset = 0; customers.length && offset < suites.length; offset += 4) {
+        const group = await Promise.all(suites.slice(offset, offset + 4).map(async (suite) => {
+          const scoped = productSuit ? lists : await readPmsLists(grant, suite, signal);
+          if (scoped.source === 'projects') throw new AuthError('not-found');
+          return customers.flatMap((customer) => scoped.tools.map((tool) => ({ customer, suite, tool })));
+        }));
+        for (const combinations of group) contexts.push(...combinations);
+      }
+    }
+    return { contexts, functions, responsibilities, source };
   }
 
   async function readPmsOptions(grant: Grant, productSuit?: string, signal?: AbortSignal) {
@@ -170,6 +207,26 @@ export function createMastersAndProjectsService(http: HttpClient) {
       else favoriteIds.delete(id);
     },
 
+    async projectCreateChoices(
+      grant: Grant,
+      filters: { field: keyof PmsChoices; suite?: string; query?: string; after?: string },
+      signal?: AbortSignal,
+    ) {
+      if (filters.field === 'tools' && !filters.suite) throw new AuthError('invalid-project-draft');
+      const lists = await readPmsLists(grant, filters.field === 'tools' ? filters.suite : undefined, signal);
+      const choices = lists[filters.field];
+      const query = filters.query?.trim().toLowerCase();
+      const matching = query ? choices.filter((item) => item.toLowerCase().includes(query)) : choices;
+      const start = filters.after && /^\d+$/.test(filters.after) ? Number(filters.after) : 0;
+      const end = start + 30;
+      return {
+        items: matching.slice(start, end),
+        source: lists.source,
+        more: end < matching.length,
+        next: end < matching.length ? String(end) : null,
+      };
+    },
+
     async projectCreateOptions(
       grant: Grant,
       filters: { query?: string; functionQuery?: string; afterContext?: string; afterFunction?: string },
@@ -220,7 +277,11 @@ export function createMastersAndProjectsService(http: HttpClient) {
         signal,
         token: grant.sessionToken,
       });
-      if (status === 400) { recentCatalog = undefined; throw new AuthError('invalid-project-draft'); }
+      if (status === 400) {
+        recentCatalog = undefined;
+        recentLists = undefined;
+        throw new AuthError('invalid-project-draft');
+      }
       if (status === 409) throw new AuthError('project-duplicate');
       if (status >= 400) throw new AuthError('unavailable');
       const body = asRecord(data) ?? {};

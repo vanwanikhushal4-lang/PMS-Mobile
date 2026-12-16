@@ -26,15 +26,16 @@ export default function PublishingScreen() {
     setPath(next);
   }
 
-  return <Screen workspace keyboard>
-    <WorkspaceHeading title="Publish Project" />
-    <View style={styles.content}>
-      <TextAction label={path.length ? 'Back to ' + levels[path.length - 1].toLowerCase() + ' selection' : 'All projects'}
+  return <Screen workspace keyboard header={<>
+      <TextAction icon="back" label={path.length ? 'Back to ' + levels[path.length - 1].toLowerCase() + ' selection' : 'All projects'}
         onPress={() => {
           if (path.length) navigate(path.slice(0, -1));
           else if (router.canGoBack()) router.back();
           else router.replace('/projects');
         }} />
+      <WorkspaceHeading title="Publish project" />
+  </>}>
+    <View style={styles.content}>
       {path.length ? <View style={styles.breadcrumbs}>
         {path.map((label, index) => <Pressable key={index} accessibilityRole="button" accessibilityLabel={'Change ' + levels[index].toLowerCase() + ', ' + label}
           style={({ pressed }) => [styles.crumb, pressed && styles.pressed]} onPress={() => navigate(path.slice(0, index))}>

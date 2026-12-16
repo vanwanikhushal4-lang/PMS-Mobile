@@ -126,7 +126,7 @@ export function TaskRegister({ project, close }: {
       cancel={() => setCreate(false)} onDone={(id) => { setCreate(false); setNotice(`Main task M-${id} created.`); refresh(); }} />
   </Phase>;
   return <Phase key="register">
-    {close ? <TextAction label={project ? 'Back to project' : 'Back to My work'} disabled={busy} onPress={close} /> : null}
+    {close ? <TextAction icon="back" label={project ? 'Back to project' : 'Back to My work'} disabled={busy} onPress={close} /> : null}
     <Text accessibilityRole="header" style={type.body}>{project ? 'Main tasks' : 'Task activity'}</Text>
     {!project ? <WorkspaceTabs labels={['Today', 'Revised', 'Deleted']} index={filter} onSelect={(index) => {
       if (busy || filter === index) return;

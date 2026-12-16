@@ -45,14 +45,13 @@ export default function SalesScreen() {
     if (mode.record) open(mode.record);
     else setSurface({ view: 'list' });
   }
-  return <Screen workspace keyboard>
-    <WorkspaceHeading title="Sales" />
+  return <Screen workspace keyboard contentKey={surface.view === 'record' ? surface.target.id : surface.view} header={<WorkspaceHeading title="Sales" />}>
     <View style={styles.content}>
       {canSeeOrders && surface.view === 'list' ? <TextAction label="Orders and collections" material="glass" testID="open-orders"
         onPress={() => router.push('/orders')} /> : null}
-      {surface.view !== 'form' ? <>
+      {surface.view === 'list' ? <>
         <View accessibilityLabel="Sales registers" style={styles.choices}>
-          {kinds.map((item, index) => <SalesChoice key={item} label={salesLabels[item]} selected={item === kind && surface.view === 'list'}
+          {kinds.map((item, index) => <SalesChoice key={item} label={salesLabels[item]} selected={item === kind}
             testID={'sales-kind-' + item} onPress={() => {
               setDirection(index >= kinds.indexOf(kind) ? 12 : -12);
               setSelected(item);

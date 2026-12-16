@@ -44,7 +44,7 @@ export function SalesRecord({ target, role, canRead, back, open, onRepair, onRev
     else setDecision(action);
   }
   return <Phase shift={14}>
-    <TextAction label="Back to register" testID="sales-back" onPress={back} />
+    <TextAction icon="back" label="Back to register" testID="sales-back" onPress={back} />
     {confirmation ? <Text accessibilityLiveRegion="polite" style={styles.confirmation}>{confirmation}</Text> : null}
     {result.kind === 'loading' ? <Text accessibilityLiveRegion="polite" style={type.caption}>Loading record…</Text> : null}
     {result.kind === 'error' ? <>
@@ -149,6 +149,7 @@ function SalesDecisionForm({ detail, action, role, cancel, complete }: {
     }, role, signal), complete, true);
   }
   return <Phase shift={16}>
+    <TextAction icon="close" label="Cancel" disabled={request.busy} onPress={cancel} />
     <Text accessibilityRole="header" style={styles.heading}>{salesActions[action]}</Text>
     <Text style={type.body}>{detail.reference} · {detail.title}</Text>
     {delivery ? <DetailRecord rows={[
@@ -161,7 +162,6 @@ function SalesDecisionForm({ detail, action, role, cancel, complete }: {
     {request.problem === 'stale' ? <Action label="Reload record" onPress={cancel} icon="refresh" secondary /> : <Action
       label={request.problem === 'retry' ? 'Retry same change' : salesActions[action]} testID="sales-confirm-decision"
       busy={request.busy} onPress={submit} />}
-    <TextAction label="Cancel" disabled={request.busy} onPress={cancel} />
   </Phase>;
 }
 

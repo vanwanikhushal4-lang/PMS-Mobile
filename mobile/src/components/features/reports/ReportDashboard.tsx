@@ -67,7 +67,7 @@ export function ReportDashboard({ definition, role, exportAllowed, back }: {
   const record = page?.rows.find(({ id }) => id === detail);
   return <Phase shift={14}>
     <View style={record ? styles.hidden : styles.content}>
-    <TextAction label="Back to reports" onPress={back} testID="report-back" />
+    <TextAction icon="back" label="Back to reports" onPress={back} testID="report-back" />
     <Text accessibilityRole="header" style={styles.heading}>{definition.title}</Text>
     <Text style={type.body}>{definition.summary}</Text>
     <View style={styles.wrap}>
@@ -207,7 +207,7 @@ function ReportRecord({ row, definition, query, role, back }: { row: ReportRow; 
         kind: target.type, id: String(target.id) } });
   }
   return <Phase shift={15}>
-    <TextAction label="Back to report" onPress={back} testID="report-row-back" />
+    <TextAction icon="back" label="Back to report" onPress={back} testID="report-row-back" />
     <Text style={type.caption}>{row.reference}</Text>
     <Text accessibilityRole="header" style={styles.heading}>{row.title}</Text>
     <DetailRecord rows={[

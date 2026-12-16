@@ -54,6 +54,8 @@ export function AdminEditor({ resource, item, operation, role, cancel, saved }: 
     }, role, signal), saved, true);
   }
   return <Phase shift={18}>
+    <TextAction icon="back" label={save.problem === 'stale' || save.problem === 'retry' ? 'Check the saved record' : 'Cancel'}
+      disabled={save.busy} onPress={cancel} />
     <Text accessibilityRole="header" style={type.title}>{verbs[operation]}</Text>
     <Text style={type.caption}>{item ? item.name + ' · ' + resource.label : resource.label}</Text>
     {editing && operation === 'create' ? <Field label="Code" value={code} onChangeText={setCode} autoCapitalize="none"
@@ -82,8 +84,6 @@ export function AdminEditor({ resource, item, operation, role, cancel, saved }: 
     {save.message ? <FormMessage message={save.message} /> : null}
     {save.problem !== 'stale' ? <Action label={save.problem === 'retry' ? 'Retry same change' : verbs[operation]}
       busy={save.busy || result.kind !== 'ready'} testID="admin-submit" onPress={submit} /> : null}
-    <TextAction label={save.problem === 'stale' || save.problem === 'retry' ? 'Check the saved record' : 'Cancel'}
-      disabled={save.busy} onPress={cancel} />
   </Phase>;
 }
 
@@ -104,7 +104,7 @@ export function AdminSimulation({ item, role, back }: { item: AdminDetail; role?
       resolvedAt: resolvedAt.trim() || undefined }, role, signal), setResult);
   }
   return <Phase shift={16}>
-    <TextAction label="Back to policy" onPress={back} />
+    <TextAction icon="back" label="Back to policy" onPress={back} />
     <Text accessibilityRole="header" style={type.title}>Test service targets</Text>
     <Text style={type.body}>Enter ISO timestamps with a time zone, such as 2026-11-20T16:30:00Z.</Text>
     <Field label="Start time" value={start} onChangeText={setStart} editable={!task.busy} maxLength={40} testID="admin-sla-start" />

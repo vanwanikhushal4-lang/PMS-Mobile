@@ -4,7 +4,7 @@ import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
 import { useAppAppearance, usePalette } from '../../theme/theme';
 
 const GlassControls = createContext(false);
-export const NativeTabBar = createContext(false);
+export const TabBarMode = createContext<'hidden' | 'native' | 'inline'>('hidden');
 
 export function hasNativeGlass() {
   return Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();

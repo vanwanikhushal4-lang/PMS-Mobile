@@ -27,8 +27,7 @@ export default function WorkspaceScreen() {
   const capabilities = state.session.identity.capabilities;
   const deskSections = (Object.keys(deskSectionCapabilities) as DeskSection[])
     .filter((section) => capabilities.includes(deskSectionCapabilities[section]));
-  return <Screen workspace>
-    <WorkspaceHeading title="Service desk" />
+  return <Screen workspace header={<WorkspaceHeading title="Service desk" />}>
     {canOpenServices(capabilities) ? <TextAction label="Requests and outages" material="glass" testID="open-service-requests"
       onPress={() => router.push('/services')} /> : null}
     {deskSections.length ? <View style={styles.entries}>

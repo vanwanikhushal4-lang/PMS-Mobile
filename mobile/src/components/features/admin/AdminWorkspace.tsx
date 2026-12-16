@@ -29,7 +29,6 @@ export function AdminWorkspace({ close }: { close: () => void }) {
   const styles = useStyles();
   const arrival = useArrival(36, 19);
 
-
   const [selection, setSelection] = useState<AdminGroup>('people');
   const [shift, setShift] = useState(0);
   const [panel, setPanel] = useState<Panel>({ type: 'home' });
@@ -48,17 +47,12 @@ export function AdminWorkspace({ close }: { close: () => void }) {
   const home = () => { setPanel({ type: 'home' }); setFeedback(''); };
   const list = (resource: AdminResource) => setPanel({ type: 'list', resource });
   const detail = (resource: AdminResource, id: number) => setPanel({ type: 'detail', resource, id });
-  return <Screen workspace keyboard>
+  return <Screen workspace keyboard contentKey={panel.type === 'detail' ? panel.id : panel.type} header={<>
+    {panel.type === 'home' ? <TextAction icon="back" label="Back to Profile" onPress={close} /> : null}
     <WorkspaceHeading title="Administration" />
+  </>}>
     <Animated.View style={[styles.content, arrival]}>
       {panel.type === 'home' ? <>
-        <TextAction label="Back to Profile" material="glass" onPress={close} />
-
-
-
-
-
-
 
         {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading administration…</Text> : null}
         {result.kind === 'error' ? <DeskReadError code={result.code} reload={reload} /> : null}
@@ -109,7 +103,7 @@ function RecordList({ resource, role, back, add, open }: { resource: AdminResour
     ?? Promise.reject(new AuthError('unavailable')), [before, query, resource.key, role, state]);
   const { result, reload } = useProtectedRead(read);
   return <Phase shift={14}>
-    <TextAction label="Back to administration" onPress={back} testID="admin-back" />
+    <TextAction icon="back" label="Back to administration" onPress={back} testID="admin-back" />
     <Text accessibilityRole="header" style={styles.title}>{resource.label}</Text>
     <SearchField label={'Search ' + resource.label.toLowerCase()} placeholder="Name or code" value={search} onChange={setSearch}
       onSubmit={() => { setQuery(search.trim()); setPages([]); Keyboard.dismiss(); }}
@@ -142,7 +136,7 @@ function RecordDetail({ resource, id, role, back, edit, simulate }: { resource: 
   const { result, reload } = useProtectedRead(read);
   const data = result.kind === 'ready' ? result.data : null;
   return <Phase shift={13}>
-    <TextAction label={'Back to ' + resource.label.toLowerCase()} onPress={back} testID="admin-record-back" />
+    <TextAction icon="back" label={'Back to ' + resource.label.toLowerCase()} onPress={back} testID="admin-record-back" />
     {result.kind === 'error' ? <DeskReadError code={result.code} reload={reload} /> : null}
     {result.kind === 'loading' ? <Text style={type.caption}>Loading record…</Text> : null}
     {data ? <>

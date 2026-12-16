@@ -1,5 +1,5 @@
 import { useEffect, useState, type PropsWithChildren } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Animated, Easing, I18nManager, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions, type TextInputProps } from 'react-native';
 import { Icon, useScrollToFocusedInput } from './Primitives';
 import { GlassLayer, useGlassControls } from './Glass';
 import { useReducedMotion } from '../../theme/motion';
@@ -25,22 +25,23 @@ export function Phase({ children, shift = 0 }: PropsWithChildren<{ shift?: numbe
 }
 
 export function AccessRail({ labels, index }: { labels: readonly string[]; index: number }) {
-  const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotion();
-  const [current] = useState(() => new Animated.Value(index));
-  const [width, setWidth] = useState(0);
+  const ratio = (index + 1) / Math.max(labels.length, 1);
+  const [current] = useState(() => new Animated.Value(ratio));
   useEffect(() => {
-    if (reduced) { current.setValue(index); return; }
-    const movement = Animated.timing(current, { toValue: index, duration: 340, easing: ease, useNativeDriver: true });
+    if (reduced) { current.setValue(ratio); return; }
+    const movement = Animated.spring(current, { toValue: ratio, stiffness: 280, damping: 30, mass: 0.85, useNativeDriver: true, isInteraction: false });
     movement.start();
     return () => movement.stop();
-  }, [current, index, reduced]);
-  const part = width / labels.length;
-  const translateX = reduced ? part * index : current.interpolate({ inputRange: [0, 1], outputRange: [0, part] });
-  return <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} accessibilityLabel={`Step ${index + 1} of ${labels.length}: ${labels[index]}`} accessible>
-    <View style={styles.railLabels} aria-hidden>{labels.map((label, position) => <Text key={label} style={[styles.railLabel, { color: position === index ? color.text : color.subtle }]}>{label}</Text>)}</View>
-    <View style={styles.rail}><Animated.View style={[styles.railMarker, { width: part, transform: [{ translateX }] }]} /></View>
+  }, [current, ratio, reduced]);
+  const count = `Step ${index + 1} of ${labels.length}`;
+  return <View style={styles.progress} accessibilityLabel={`${count}, ${labels[index]}`} accessible>
+    <View style={styles.railLabels} aria-hidden>
+      <Text style={styles.railLabel}>{labels[index]}</Text>
+      <Text style={styles.railCount}>{count}</Text>
+    </View>
+    <View style={styles.rail}><Animated.View style={[styles.railMarker, { transform: [{ scaleX: reduced ? ratio : current }] }]} /></View>
   </View>;
 }
 
@@ -74,18 +75,21 @@ export function Field({ label, secret = false, ...props }: TextInputProps & { la
   </View>;
 }
 
-export function TextAction({ label, onPress, disabled = false, testID, accessibilityLabel, material }: {
+export function TextAction({ label, onPress, disabled = false, testID, accessibilityLabel, material, icon }: {
   label: string; onPress: () => void; disabled?: boolean; testID?: string; accessibilityLabel?: string; material?: 'glass';
+  icon?: 'back' | 'close';
 }) {
   const styles = useStyles();
+  const color = usePalette();
   const [focused, setFocused] = useState(false);
   const glass = useGlassControls() && material === 'glass';
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
     accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-    style={({ pressed }) => [styles.textButton, glass && styles.glassTextButton, focused && styles.focused, (pressed || disabled) && styles.dim]}>
+    style={({ pressed }) => [styles.textButton, icon && styles.iconTextButton, glass && styles.glassTextButton, focused && styles.focused, (pressed || disabled) && styles.dim]}>
     {glass ? <GlassLayer radius={24} /> : null}
-    <Text style={styles.textAction}>{label}</Text>
+    {icon ? <View style={icon === 'back' && I18nManager.isRTL ? styles.reverse : undefined}><Icon name={icon} tint={color.blue} size={16} /></View> : null}
+    <Text style={[styles.textAction, icon && styles.actionCopy]}>{label}</Text>
   </Pressable>;
 }
 
@@ -96,20 +100,24 @@ export function SearchField({ label, placeholder, value, onChange, onSubmit, onC
   const color = usePalette();
   const styles = useStyles();
   const glass = useGlassControls();
+  const scrollToFocusedInput = useScrollToFocusedInput();
+  const { width, fontScale } = useWindowDimensions();
+  const iconOnly = width < 360 || fontScale > 1.25;
   return <View style={[styles.inputFrame, glass && styles.glassSearchFrame]}>
     <GlassLayer radius={26} />
     <View style={styles.searchIcon}><Icon name="search" /></View>
     <TextInput style={[styles.input, styles.searchInput]} accessibilityLabel={label} placeholder={placeholder}
       placeholderTextColor={color.subtle} selectionColor={color.blue} maxLength={120} testID={testID}
       autoCapitalize="none" autoCorrect={false} value={value} onChangeText={onChange}
+      onFocus={scrollToFocusedInput ? () => requestAnimationFrame(scrollToFocusedInput) : undefined}
       returnKeyType="search" onSubmitEditing={onSubmit} />
     {onClear ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={onClear}
       style={({ pressed }) => [styles.searchAction, pressed && styles.dim]}>
-      <Text style={styles.clear}>Clear</Text>
+      <Icon name="close" size={16} tint={color.subtle} />
     </Pressable> : null}
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onSubmit}
       style={({ pressed }) => [styles.searchAction, styles.submitSearch, pressed && styles.dim]}>
-      <Text style={styles.textAction}>Search</Text>
+      {iconOnly ? <Icon name="search" tint={color.blue} /> : <Text style={styles.textAction}>Search</Text>}
     </Pressable>
   </View>;
 }
@@ -129,9 +137,13 @@ export function FormMessage({ message }: { message: string }) {
 }
 
 const useStyles = createThemedStyles((color) => ({
-  phase: { gap: 20 }, railLabels: { flexDirection: 'row', paddingBottom: 8 },
-  railLabel: { flex: 1, fontSize: 13, fontWeight: '500', paddingEnd: 4 },
-  rail: { height: 2, backgroundColor: color.edge }, railMarker: { backgroundColor: color.blue, height: 2 },
+  phase: { gap: 20 },
+  progress: { gap: 8 },
+  railLabels: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 12, rowGap: 3 },
+  railLabel: { flexShrink: 1, color: color.text, fontSize: 15, fontWeight: '600' },
+  railCount: { color: color.subtle, fontSize: 13, fontVariant: ['tabular-nums'] },
+  rail: { height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: color.edge },
+  railMarker: { ...StyleSheet.absoluteFill, borderRadius: 2, backgroundColor: color.blue, transformOrigin: I18nManager.isRTL ? 'right center' : 'left center' },
   field: { gap: 8 }, label: { color: color.text, fontSize: 14, fontWeight: '500' },
   inputFrame: { minHeight: 52, flexDirection: 'row', alignItems: 'stretch', borderRadius: 8, borderWidth: 1, borderColor: color.edge, backgroundColor: color.panel },
   glassSearchFrame: { borderRadius: 26, backgroundColor: 'transparent', borderColor: 'transparent', paddingEnd: 6 },
@@ -141,9 +153,11 @@ const useStyles = createThemedStyles((color) => ({
   searchIcon: { width: 37, justifyContent: 'center', alignItems: 'center' },
   searchAction: { minWidth: 44, paddingHorizontal: 9, justifyContent: 'center', alignItems: 'center' },
   submitSearch: { borderStartWidth: 1, borderColor: color.edge, paddingHorizontal: 12 },
-  clear: { color: color.muted, fontSize: 13 },
   iconButton: { width: 48, alignItems: 'center', justifyContent: 'center' }, dim: { opacity: 0.65 },
   textButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', borderRadius: 8 },
+  iconTextButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 6, maxWidth: '100%' },
+  actionCopy: { flexShrink: 1 },
+  reverse: { transform: [{ scaleX: -1 }] },
   glassTextButton: { borderRadius: 24, paddingHorizontal: 16 },
   focused: { borderColor: color.blue },
   textAction: { color: color.blue, fontSize: 15, fontWeight: '500' },

@@ -60,7 +60,7 @@ export function AdminImportJob({ resource, role, back }: { resource: string; rol
       }, () => { if (!signal.aborted) setProgress(''); }), () => setProgress(''));
   }
   return <Phase shift={11}>
-    <TextAction label="Back to import types" disabled={blocked || attachment.busy} onPress={back} />
+    <TextAction icon="back" label="Back to import types" disabled={blocked || attachment.busy} onPress={back} />
     <TextAction label="Download template" material="glass" testID="admin-import-template" disabled={download.busy || blocked}
       onPress={() => share('template')} />
     {!result ? <>

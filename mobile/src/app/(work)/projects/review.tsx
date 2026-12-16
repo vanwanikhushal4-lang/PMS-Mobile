@@ -51,12 +51,11 @@ export default function DocumentReviewScreen() {
   const ready = result.kind === 'ready' ? result.data : null;
   const nextPage = ready?.next;
 
-  return <Screen workspace>
-    <BrandedTopBar><TextAction label={fromMdHome ? 'MD Home' : 'Projects'} onPress={() => {
+  return <Screen workspace header={<BrandedTopBar><TextAction icon="back" label={fromMdHome ? 'MD Home' : 'Projects'} onPress={() => {
       if (fromMdHome) router.replace('/md-home');
       else if (router.canGoBack()) router.back();
       else router.replace('/projects');
-    }} /></BrandedTopBar>
+    }} /></BrandedTopBar>}>
     <View style={styles.content}>
       <Text accessibilityRole="header" style={type.title}>{submitted ? 'My requirements' : 'Document review'}</Text>
       {canReviewRequirement && canReviewUnderstanding ? <WorkspaceTabs labels={queueTabs} index={index} onSelect={(next) => {

@@ -52,6 +52,7 @@ export function ServiceEditor({ editor, role, cancel, onSaved, check }: Props & 
   }
 
   return <Phase shift={18}>
+    <ServiceExit operation={operation} picking={attachment.busy} cancel={cancel} />
     <Text accessibilityRole="header" style={type.title}>{name}</Text>
     {allowBehalf && !item && !locked ? <SearchField label="Find a requester" placeholder="Requester name" value={search} onChange={setSearch}
       onSubmit={() => { Keyboard.dismiss(); setQuery(search.trim()); }}
@@ -111,6 +112,7 @@ export function ServiceActionEditor({ item, option, role, cancel, onSaved }: Pro
     }, option.file ? attachment.asset : undefined, role, signal), onSaved, true);
   }
   return <Phase shift={16}>
+    <ServiceExit operation={operation} picking={attachment.busy} cancel={cancel} />
     <Text accessibilityRole="header" style={type.title}>{serviceActions[option.action]}</Text>
     <Text style={type.caption}>{item.reference} · {item.title}</Text>
     {option.action === 'assign' ? <DeskChoices label="Assignee" prefix="service-assignee" options={option.people}
@@ -121,6 +123,14 @@ export function ServiceActionEditor({ item, option, role, cancel, onSaved }: Pro
     <Submit operation={operation} ready picking={attachment.busy} submit={submit} cancel={cancel} label={serviceActions[option.action]} />
   </Phase>;
 }
+function ServiceExit({ operation, picking, cancel }: {
+  operation: ReturnType<typeof useSalesOperation>; picking: boolean; cancel: () => void;
+}) {
+  if (operation.problem === 'retry') return null;
+  return <TextAction icon={operation.problem === 'stale' ? undefined : 'close'}
+    label={operation.problem === 'stale' ? 'Reload record' : 'Cancel'} disabled={picking || operation.busy} onPress={cancel} />;
+}
+
 function Submit({ operation, ready, picking, submit, cancel, label, check }: {
   operation: ReturnType<typeof useSalesOperation>; ready: boolean; picking: boolean; submit: () => void; cancel: () => void;
   label: string; check?: () => void;
@@ -140,7 +150,6 @@ function Submit({ operation, ready, picking, submit, cancel, label, check }: {
         <FormMessage message="The earlier save may have succeeded. Check the latest records before submitting again." />
         <TextAction label="Leave and check records" onPress={check ?? cancel} />
       </Phase> : null}
-    </> : <TextAction label={operation.problem === 'stale' ? 'Reload record' : 'Cancel'}
-      disabled={picking || operation.busy} onPress={cancel} />}
+    </> : null}
   </View>;
 }

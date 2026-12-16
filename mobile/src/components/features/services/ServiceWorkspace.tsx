@@ -42,8 +42,6 @@ export function ServiceWorkspace({ initialSection, initialTarget, close }: {
   const [chosen, setChosen] = useState<ServiceSection>(initialSection ?? 'catalog');
   const [shift, setShift] = useState(0);
 
-
-
   const [panel, setPanel] = useState<Panel>(initialTarget ? { type: 'record', target: initialTarget } : { type: 'home' });
   const [feedback, setFeedback] = useState('');
   if (state.kind !== 'active') return null;
@@ -57,28 +55,20 @@ export function ServiceWorkspace({ initialSection, initialTarget, close }: {
   const saved = (item: ServiceDetail) => { open(item); setFeedback(item.reference + ' · ' + item.status); };
   const goHome = () => { setFeedback(''); setPanel({ type: 'home' }); };
   const canSeeIncident = caps.some((cap) => cap === helpdeskAccess.incidents || cap === helpdeskAccess.staff || cap === helpdeskAccess.vip);
-  const navigation = panel.type === 'home' || panel.type === 'record';
 
-  return <Screen workspace keyboard>
+  return <Screen workspace keyboard contentKey={panel.type === 'record' ? panel.target.id : panel.type} header={<>
+    {panel.type === 'home' ? <TextAction icon="back" label="Service overview" testID="service-overview" onPress={close} /> : null}
     <WorkspaceHeading title="Requests and outages" />
+  </>}>
     <Animated.View style={[styles.body, arrival]}>
-      {panel.type === 'home' ? <TextAction label="Service overview" material="glass" testID="service-overview" onPress={close} /> : null}
-      {navigation ? <>
+      {panel.type === 'home' ? <>
         <View style={styles.wrap}>
           {sections.map((entry, index) => <SalesChoice key={entry} label={serviceSections[entry][0]}
-            testID={'service-section-' + entry} selected={panel.type === 'home' && section === entry} onPress={() => {
+            testID={'service-section-' + entry} selected={section === entry} onPress={() => {
               setShift((index >= sections.indexOf(section) ? 14 : -14) * (I18nManager.isRTL ? -1 : 1));
               setChosen(entry); goHome();
             }} />)}
         </View>
-
-
-
-
-
-
-
-
 
       </> : null}
       {feedback ? <Phase><Text style={styles.success} accessibilityLiveRegion="polite">{feedback}</Text></Phase> : null}
@@ -187,7 +177,7 @@ function ServiceRecord({ target, role, back, open, edit, canSeeIncident }: { tar
   const panes = target.kind === 'outage' ? ['Details', 'History'] : ['Details', 'History', 'Files'];
   const item = result.kind === 'ready' ? result.data : null;
   return <Phase shift={14}>
-    <TextAction label="Back to requests" testID="service-record-back" onPress={back} />
+    <TextAction icon="back" label="Back to requests" testID="service-record-back" onPress={back} />
     {result.kind === 'loading' ? <Text style={type.caption}>Loading record…</Text> : null}
     {result.kind === 'error' ? <DeskReadError code={result.code} reload={reload} /> : null}
     {item ? <>

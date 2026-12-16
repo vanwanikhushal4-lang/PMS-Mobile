@@ -63,8 +63,8 @@ function useSave(onSaved: FormProps['onSaved']) {
   return { key, status, message, setMessage, save };
 }
 
-function FormFooter({ saveState, label, testID, submit, cancel, refresh }: {
-  saveState: ReturnType<typeof useSave>; label: string; testID: string; submit: () => void; cancel: () => void; refresh?: () => void;
+function FormFooter({ saveState, label, testID, submit, refresh }: {
+  saveState: ReturnType<typeof useSave>; label: string; testID: string; submit: () => void; refresh?: () => void;
 }) {
   return <>
     {saveState.message ? <FormMessage message={saveState.message} /> : null}
@@ -72,7 +72,6 @@ function FormFooter({ saveState, label, testID, submit, cancel, refresh }: {
       refresh ? <Action label="Reload record" icon="refresh" secondary onPress={refresh} /> : null
     ) : <Action label={saveState.status === 'retry' ? 'Retry save' : saveState.status === 'saving' ? 'Saving…' : label}
       testID={testID} busy={saveState.status === 'saving'} onPress={submit} />}
-    <TextAction label="Cancel" disabled={saveState.status === 'saving'} onPress={cancel} />
   </>;
 }
 
@@ -130,6 +129,7 @@ export function SpecialistCreateForm({ kind, role, cancel, onSaved }: FormProps 
     }, role, signal));
   };
   return <Phase shift={12}>
+    <TextAction icon="close" label="Cancel" disabled={saved.status === 'saving'} onPress={cancel} />
     <Text accessibilityRole="header" style={styles.heading}>New record · {specialistLabels[kind]}</Text>
     <Text style={type.caption}>Choose a project or linked task</Text>
     {!locked ? <SearchField label="Search projects or tasks" placeholder="Customer, project, or task" testID="specialist-context-search"
@@ -162,8 +162,7 @@ export function SpecialistCreateForm({ kind, role, cancel, onSaved }: FormProps 
         keyboardType={key === 'rating' ? 'number-pad' : 'default'} placeholder={key === 'feedbackDate' ? 'YYYY-MM-DD' : undefined}
         editable={!locked} testID={'specialist-field-' + key} />)}
     </> : null}
-    {result.kind === 'ready' ? <FormFooter saveState={saved} label="Create record" testID="specialist-submit-create" submit={submit} cancel={cancel} />
-      : <TextAction label="Cancel" onPress={cancel} />}
+    {result.kind === 'ready' ? <FormFooter saveState={saved} label="Create record" testID="specialist-submit-create" submit={submit} /> : null}
   </Phase>;
 }
 
@@ -217,6 +216,7 @@ export function SpecialistActionForm({ detail, option, role, cancel, onSaved, re
       : authClient!.applySpecialist(grant, draft, role, signal));
   }
   return <Phase shift={12}>
+    <TextAction icon="close" label="Cancel" disabled={saved.status === 'saving'} onPress={cancel} />
     <Text accessibilityRole="header" style={styles.heading}>{specialistActions[option.action]}</Text>
     {option.candidates.map((person) => <SpecialistChoice key={person.id} label={person.label} caption={person.role}
       selected={candidateId === person.id} disabled={locked} testID={'specialist-person-' + person.id} onPress={() => setCandidateId(person.id)} />)}
@@ -232,7 +232,7 @@ export function SpecialistActionForm({ detail, option, role, cancel, onSaved, re
       <TextAction label={file ? 'Choose a different file' : 'Choose file'} disabled={locked} onPress={() => void pick()} testID="specialist-pick-file" />
       {file ? <Text style={type.caption}>{file.name}</Text> : null}
     </> : null}
-    <FormFooter saveState={saved} label="Confirm" testID="specialist-submit-action" submit={submit} cancel={cancel} refresh={refresh} />
+    <FormFooter saveState={saved} label="Confirm" testID="specialist-submit-action" submit={submit} refresh={refresh} />
   </Phase>;
 }
 

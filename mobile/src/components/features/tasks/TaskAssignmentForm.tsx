@@ -150,6 +150,12 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   }
 
   return <View style={styles.content}>
+    <View style={styles.navigation}>
+      {create && step > 0 ? <TextAction icon="back" label={step === 2 ? 'Back to details' : 'Back to assignee'} disabled={busy} onPress={() => {
+        Keyboard.dismiss(); setPicker(null); setError(''); setStep(step - 1);
+      }} /> : null}
+      <TextAction icon={cancelLabel.startsWith('Back') ? 'back' : 'close'} label={cancelLabel} disabled={busy} onPress={cancel} />
+    </View>
     {create ? <AccessRail labels={progress?.labels ?? steps} index={step + (progress?.offset ?? 0)} /> : null}
     {error ? <FormMessage message={error} /> : null}
     {step !== 0 && selection ? <Phase key={step} shift={14}>
@@ -196,16 +202,13 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
       }} /> : picker ? null : <Action label={busy ? 'Saving…' : main ? 'Create main task' : target.kind === 'project' ? (target.stage ? 'Add task to batch' : 'Assign task') : create ? 'Create task'
         : target.kind === 'reassign' && target.stage ? 'Add to batch' : 'Confirm reassignment'} icon="check"
         onPress={() => void submit()} busy={busy} testID="assignment-submit" />}
-      {create && step === 2 ? <TextAction label="Back to details" disabled={busy} onPress={() => {
-        Keyboard.dismiss(); setPicker(null); setError(''); setStep(1);
-      }} /> : null}
     </Phase> : <Phase shift={-8}>
       <SearchField label="Search eligible assignees" placeholder="Name" value={query} onChange={setQuery}
         onSubmit={() => search(query)} onClear={query || term ? () => { setQuery(''); search(''); } : undefined} testID="assignment-search" />
       {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading eligible assignees…</Text> : null}
       {result.kind === 'error' ? <>
         <CatalogUnavailable code={result.code} onRetry={reload} />
-        {after ? <TextAction label="Back to first choices" onPress={pages.reset} /> : null}
+        {after ? <TextAction icon="back" label="Back to first choices" onPress={pages.reset} /> : null}
       </> : null}
       {result.kind === 'ready' ? <>
         {result.data.items.length ? <View style={styles.people}>
@@ -226,7 +229,6 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
         {selection ? <Action label={create ? 'Continue' : 'Review reassignment'} onPress={() => { setError(''); setStep(1); }} testID="assignment-continue" /> : null}
       </> : null}
     </Phase>}
-    <TextAction label={cancelLabel} disabled={busy} onPress={cancel} />
   </View>;
 }
 
@@ -243,6 +245,7 @@ export function TaskReassignment({ id, projectId, onDone }: { id: number; projec
 
 const useStyles = createThemedStyles((color) => ({
   content: { gap: 16 },
+  navigation: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
   fields: { gap: 12 },
   people: { borderRadius: 8, borderWidth: 1, borderColor: color.edge, overflow: 'hidden' },
   selected: { minHeight: 68, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 8, backgroundColor: color.accentSurface },

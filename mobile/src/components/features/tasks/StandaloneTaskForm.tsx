@@ -49,11 +49,12 @@ export function StandaloneTaskForm({ cancel, onDone }: { cancel: () => void; onD
   </Phase>;
 
   return <Phase key={context ? 'classification' : 'product'} shift={context ? 18 : -10}>
+    <TextAction icon="close" label="Cancel" onPress={cancel} />
     <AccessRail labels={steps} index={context ? 1 : 0} />
     {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading your customer and product options…</Text> : null}
     {result.kind === 'error' ? <>
       <CatalogUnavailable code={result.code} onRetry={reload} />
-      {result.code !== 'forbidden' && after ? <TextAction label="Back to first choices" onPress={pages.reset} /> : null}
+      {result.code !== 'forbidden' && after ? <TextAction icon="back" label="Back to first choices" onPress={pages.reset} /> : null}
     </> : null}
     {result.kind === 'ready' && context ? <>
       <View style={styles.context}>
@@ -82,7 +83,6 @@ export function StandaloneTaskForm({ cancel, onDone }: { cancel: () => void; onD
       <CatalogPageActions pages={pages} next={result.data.next} more={result.data.hasMore}
         searchHint="Search by customer or product to narrow the list." />
     </> : null}
-    <TextAction label="Cancel" onPress={cancel} />
   </Phase>;
 }
 

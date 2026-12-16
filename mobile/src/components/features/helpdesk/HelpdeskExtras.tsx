@@ -82,7 +82,7 @@ function DeskPreferences({ role, back }: { role?: HelpdeskRole; back: () => void
       () => { setDraft(undefined); reload(); });
   }
   return <Phase shift={14}>
-    <TextAction label="Back to inbox" onPress={back} />
+    <TextAction icon="back" label="Back to inbox" onPress={back} />
     <Text accessibilityRole="header" style={styles.title}>Notification preferences</Text>
     <Text style={type.body}>In-app notifications are available in the inbox.</Text>
     {result.kind === 'loading' ? <Text style={type.caption}>Loading preferences…</Text> : null}
@@ -135,7 +135,7 @@ function Article({ id, role, back }: { id: number; role?: HelpdeskRole; back: ()
   const { result, reload } = useProtectedRead(read);
   const article = result.kind === 'ready' ? result.data : null;
   return <Phase shift={12}>
-    <TextAction label="Back to self-help" testID="desk-article-back" onPress={back} />
+    <TextAction icon="back" label="Back to self-help" testID="desk-article-back" onPress={back} />
     {result.kind === 'loading' ? <Text style={type.caption}>Loading article…</Text> : null}
     {result.kind === 'error' ? <DeskReadError code={result.code} reload={reload} /> : null}
     {article ? <>

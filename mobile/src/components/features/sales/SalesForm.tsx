@@ -166,6 +166,7 @@ export function SalesForm({ mode, role, cancel, onSaved }: {
   const editableFields = (kind === 'registration' && fields.msmed !== 'yes')
     ? kindFields.filter(([key]) => key !== 'msmedType') : kindFields;
   return <Phase shift={16}>
+    <TextAction icon="close" label="Cancel" disabled={request.busy || !!picking} onPress={cancel} />
     <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
     {record ? <Text style={type.caption}>{record.reference} · {record.customer}</Text> : null}
     {kind === 'registration' && (operation !== 'repair' || !record?.inputs.fields.category) ? fieldsChoice('category', 'Registration category',
@@ -259,7 +260,6 @@ export function SalesForm({ mode, role, cancel, onSaved }: {
     {request.problem === 'stale' ? <Action label="Reload record" onPress={cancel} icon="refresh" secondary /> : <Action
       label={request.problem === 'retry' ? 'Retry same submission' : request.busy ? 'Working…' : operation === 'repair' ? 'Resend' : 'Submit'}
       busy={request.busy || !!picking || !options} onPress={submit} testID="sales-submit" />}
-    <TextAction label="Cancel" disabled={request.busy || !!picking} onPress={cancel} />
   </Phase>;
 }
 
