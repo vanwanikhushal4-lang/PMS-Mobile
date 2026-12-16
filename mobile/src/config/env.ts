@@ -11,14 +11,25 @@ const localHosts = new Set(['127.0.0.1', 'localhost', '[::1]', '10.0.2.2']);
 const privateIpv4 = /^(?:10(?:\.\d{1,3}){3}|(?:192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2})$/;
 const defaultDevServerUrl = 'http://192.168.0.175:8080';
 
+function parseAllowedHosts(raw: string | undefined): ReadonlySet<string> {
+  if (!raw) return new Set();
+  return new Set(
+    raw
+      .split(',')
+      .map((host) => host.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
 /**
  * Validates and normalizes a remote backend base URL.
- * Enforces HTTPS unless LAN HTTP on a private IPv4 (or local dev host) is explicitly permitted.
+ * Enforces HTTPS unless LAN HTTP on a private IPv4 (or local dev host, or an explicit allowlisted host) is permitted.
  */
 export function resolveServerUrl(
   value: string | undefined,
   allowLanHttp = false,
   development = typeof __DEV__ !== 'undefined' ? __DEV__ : false,
+  allowedInsecureHttpHosts: ReadonlySet<string> = new Set(),
 ): { url: URL; lanHttp: boolean } | null {
   if (!value?.trim()) return null;
   try {
@@ -26,7 +37,8 @@ export function resolveServerUrl(
     if (!url.hostname || url.username || url.password || url.search || url.hash) return null;
     const isLocalHttp = development && url.protocol === 'http:' && localHosts.has(url.hostname);
     const isLanHttp = allowLanHttp && url.protocol === 'http:' && privateIpv4.test(url.hostname);
-    if (url.protocol !== 'https:' && !isLocalHttp && !isLanHttp) return null;
+    const isAllowedInsecureHttp = allowLanHttp && url.protocol === 'http:' && allowedInsecureHttpHosts.has(url.hostname.toLowerCase());
+    if (url.protocol !== 'https:' && !isLocalHttp && !isLanHttp && !isAllowedInsecureHttp) return null;
     url.pathname = url.pathname.replace(/\/+$/, '') + '/';
     return { url, lanHttp: isLanHttp || isLocalHttp };
   } catch {
@@ -38,8 +50,9 @@ export function resolveApiConfig(
   value: string | undefined,
   allowLanHttp = false,
   development = typeof __DEV__ !== 'undefined' ? __DEV__ : false,
+  allowedInsecureHttpHosts: ReadonlySet<string> = new Set(),
 ): ApiConfig | null {
-  const resolved = resolveServerUrl(value, allowLanHttp, development);
+  const resolved = resolveServerUrl(value, allowLanHttp, development, allowedInsecureHttpHosts);
   if (!resolved) return null;
   const mobileApiUrl = new URL('api/mobile/', resolved.url);
   const authUrl = new URL('auth/', mobileApiUrl);
@@ -55,9 +68,10 @@ export function resolveConnection(
   value: string | undefined,
   development: boolean,
   allowLanHttp = false,
+  allowedInsecureHttpHosts: ReadonlySet<string> = new Set(),
 ): ConnectionConfig {
   if (!value?.trim()) return { kind: 'unconfigured' };
-  const resolved = resolveServerUrl(value, allowLanHttp, development);
+  const resolved = resolveServerUrl(value, allowLanHttp, development, allowedInsecureHttpHosts);
   return resolved ? { kind: 'configured', url: resolved.url } : { kind: 'invalid' };
 }
 
@@ -68,6 +82,7 @@ const rawBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL
 const allowLanHttp = process.env.EXPO_PUBLIC_ALLOW_LAN_HTTP === '1'
   || process.env.EXPO_PUBLIC_SCM_IOS_LAN_HTTP === '1'
   || isDev;
+const configuredInsecureHttpHosts = parseAllowedHosts(process.env.EXPO_PUBLIC_ALLOW_INSECURE_HTTP_HOSTS);
 
-export const apiConfig: ApiConfig | null = resolveApiConfig(rawBaseUrl, allowLanHttp, isDev);
-export const connectionConfig: ConnectionConfig = resolveConnection(rawBaseUrl, isDev, allowLanHttp);
+export const apiConfig: ApiConfig | null = resolveApiConfig(rawBaseUrl, allowLanHttp, isDev, configuredInsecureHttpHosts);
+export const connectionConfig: ConnectionConfig = resolveConnection(rawBaseUrl, isDev, allowLanHttp, configuredInsecureHttpHosts);

@@ -40,7 +40,7 @@ export function ProjectStaffingPanel({ id, staffing, onChanged }: {
 
   return <View style={styles.section}>
     <DetailRecord rows={[
-      ['Project Manager', staffing.projectManager?.name ?? 'Unassigned'],
+      ...(staffing.projectManager ? [['Project Manager', staffing.projectManager.name] as const] : []),
       ['Team Lead', staffing.teamLead?.name ?? 'Unassigned'],
     ]} />
     {success ? <Text style={type.caption} accessibilityLiveRegion="polite">{success}</Text> : null}

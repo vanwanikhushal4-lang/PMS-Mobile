@@ -346,3 +346,69 @@ test('existing direct-report calls accept the backend employees envelope and cur
   const page = await api.directReports(grant, '21');
   assert.equal(page.items[0].department, 'Accounts');
 });
+
+test('project detail, staffing, and team endpoints accept status/data envelopes and numeric staffing revision', async () => {
+  const staffing = {
+    projectManager: { id: 242, name: 'Test ProjectManager', department: 'Development' },
+    teamLead: null,
+    revision: 1,
+    canSetTeamLead: true,
+    canAssignTasks: true,
+  };
+  const updatedStaffing = { ...staffing, teamLead: { id: 21, name: 'Lead User', department: 'Development' }, revision: 2 };
+  const api = client((url) => {
+    switch (url.pathname) {
+      case '/api/mobile/projects/1':
+        return { data: { status: 'success', data: { id: 1, projectName: 'hello world', customer: 'AceMoney', staffing, tasks: [] } } };
+      case '/api/mobile/projects/2':
+        return {
+          data: {
+            status: 'success',
+            data: {
+              id: 2,
+              projectName: 'Testing Project1',
+              customer: 'Aditya Group',
+              staffing: {
+                projectManager: null,
+                teamLead: { id: 243, name: 'Test TeamLead', department: 'Development' },
+                revision: 2,
+                canSetTeamLead: false,
+                canAssignTasks: false,
+              },
+              tasks: [],
+            },
+          },
+        };
+      case '/api/mobile/projects/staffing-options':
+        return { data: { status: 'success', data: { role: 'manager', items: [{ id: 242, name: 'Test ProjectManager', department: null }] } } };
+      case '/api/mobile/projects/1/staffing':
+        return { data: { status: 'success', data: { id: 1, staffing: updatedStaffing } } };
+      case '/api/mobile/projects/1/team':
+        return { data: { status: 'success', data: { ...projectPage, projectId: 1 } } };
+      case '/api/mobile/projects/1/tasks':
+        return { data: { status: 'success', data: { items: [], nextCursor: null } } };
+      default: throw new Error('Unexpected route ' + url.pathname);
+    }
+  });
+  const detail = await api.project(grant, 1);
+  assert.equal(detail.id, 1);
+  assert.equal(detail.staffing.revision, '1');
+  assert.equal(detail.staffing.projectManager.id, 242);
+
+  const developerDetail = await api.project(grant, 2);
+  assert.equal(developerDetail.id, 2);
+  assert.equal(developerDetail.staffing.projectManager, null);
+  assert.equal(developerDetail.staffing.teamLead.id, 243);
+  assert.equal(developerDetail.staffing.revision, '2');
+
+  const managers = await api.staffingOptions(grant, 'manager', {});
+  assert.deepEqual(managers.items, [{ id: 242, name: 'Test ProjectManager', department: '' }]);
+  assert.equal(managers.next, null);
+
+  const patched = await api.setTeamLead(grant, 1, 21, '1', 'staff-1');
+  assert.equal(patched.revision, '2');
+  assert.equal(patched.teamLead.id, 21);
+
+  assert.equal((await api.team(grant, { projectId: 1 })).rows[0].member.id, 17);
+  assert.deepEqual((await api.projectTasks(grant, 1, {})).items, []);
+});
