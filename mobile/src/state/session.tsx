@@ -60,25 +60,34 @@ export function SessionProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     const controller = new AbortController();
     const bootstrap = async () => {
+      if (!canVault || !sessionEndpoint || !apiClient) {
+        clear();
+        return;
+      }
+
+      let grant: Grant | null;
       try {
-        if (!canVault || !sessionEndpoint || !apiClient) {
-          clear();
-          return;
-        }
-        const grant = await loadStoredGrant(sessionEndpoint.href);
-        if (controller.signal.aborted) return;
-        if (!grant) {
-          clear();
-          return;
-        }
+        grant = await loadStoredGrant(sessionEndpoint.href);
+      } catch {
+        if (!controller.signal.aborted) setState({ kind: 'signed-out' });
+        return;
+      }
+
+      if (controller.signal.aborted) return;
+      if (!grant) {
+        clear();
+        return;
+      }
+
+      try {
         const session = await apiClient.session(grant, controller.signal);
         if (!controller.signal.aborted) accept({ grant, session });
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (canVault && !(error instanceof AuthError && error.code === 'expired')) {
-          setState({ kind: 'restore-unavailable' });
-        } else {
+        if (error instanceof AuthError && error.code === 'expired') {
           clear();
+        } else {
+          setState({ kind: 'restore-unavailable' });
         }
       }
     };

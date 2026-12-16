@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { create as createAxios, AxiosError } from 'axios';
-import { resolveConnection } from '../src/config/env.ts';
+import { resolveApiConfig, resolveConnection } from '../src/config/env.ts';
 import { probeServerHealth } from '../src/services/api/health.service.ts';
 
 test('normalizes the base path and rejects credential-bearing or insecure release URLs', () => {
@@ -22,6 +22,15 @@ test('normalizes the base path and rejects credential-bearing or insecure releas
   assert.deepEqual(resolveConnection('http://192.168.0.175:8080', true), { kind: 'invalid' });
   assert.equal(resolveConnection('http://192.168.0.175:8080', true, true).url.href, 'http://192.168.0.175:8080/');
   assert.deepEqual(resolveConnection('http://8.8.8.8:8080', true, true), { kind: 'invalid' });
+});
+
+test('accepts only the configured iOS QA HTTP origin, including its port', () => {
+  const origin = 'http://45.118.160.203:8081';
+  assert.equal(resolveApiConfig(origin, false, false, origin)?.authUrl.href, origin + '/api/mobile/auth/');
+  assert.equal(resolveConnection(origin, false, false, origin).kind, 'configured');
+  assert.equal(resolveConnection(origin, false, true).kind, 'invalid');
+  assert.equal(resolveConnection('http://45.118.160.203:8080', false, false, origin).kind, 'invalid');
+  assert.equal(resolveConnection(origin + '/?token=secret', false, false, origin).kind, 'invalid');
 });
 
 test('checks the public /health path via Axios GET and rejects HTML or unhealthy payloads', async () => {
