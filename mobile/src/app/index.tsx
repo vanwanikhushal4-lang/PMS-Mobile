@@ -35,7 +35,7 @@ export default function WelcomeScreen() {
       <Animated.View style={[styles.introduction, introduction]}>
         <VeloxMark prominent />
         <Text accessibilityRole="header" style={styles.title}>PMS</Text>
-        <Text style={type.body}>Your projects, assigned work, and service incidents in one workspace.</Text>
+        <Text style={type.body}>Your projectss, assigned work, and service incidents in one workspace.</Text>
       </Animated.View>
       <Animated.View style={[styles.controls, controls]}>
         {state.kind === 'restore-unavailable' ? <>
