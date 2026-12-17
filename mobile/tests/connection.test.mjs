@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { create as createAxios, AxiosError } from 'axios';
-import { resolveApiConfig, resolveConnection } from '../src/config/env.ts';
+import { parseInsecureHttpHosts, resolveApiConfig, resolveConnection } from '../src/config/env.ts';
 import { probeServerHealth } from '../src/services/api/health.service.ts';
 
 test('normalizes the base path and rejects credential-bearing or insecure release URLs', () => {
@@ -31,6 +31,15 @@ test('accepts only the configured iOS QA HTTP origin, including its port', () =>
   assert.equal(resolveConnection(origin, false, true).kind, 'invalid');
   assert.equal(resolveConnection('http://45.118.160.203:8080', false, false, origin).kind, 'invalid');
   assert.equal(resolveConnection(origin + '/?token=secret', false, false, origin).kind, 'invalid');
+});
+
+test('accepts explicit insecure HTTP hosts when LAN HTTP is opted in', () => {
+  const allowedHosts = parseInsecureHttpHosts(' 45.118.160.203 , QA.Example.COM ');
+  assert.deepEqual([...allowedHosts], ['45.118.160.203', 'qa.example.com']);
+  assert.equal(resolveApiConfig('http://45.118.160.203:8081', true, false, undefined, allowedHosts)?.authUrl.href, 'http://45.118.160.203:8081/api/mobile/auth/');
+  assert.equal(resolveConnection('http://qa.example.com:8081', false, true, undefined, allowedHosts).kind, 'configured');
+  assert.equal(resolveConnection('http://45.118.160.203:8081', false, false, undefined, allowedHosts).kind, 'invalid');
+  assert.equal(resolveConnection('http://8.8.8.8:8081', true, true, undefined, allowedHosts).kind, 'invalid');
 });
 
 test('checks the public /health path via Axios GET and rejects HTML or unhealthy payloads', async () => {

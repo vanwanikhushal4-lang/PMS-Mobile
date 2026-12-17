@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode, type RefObject } from 'react';
-import { Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ColorValue } from 'react-native';
+import { Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ColorValue } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { GlassLayer, TabBarMode, useGlassControls } from './Glass';
@@ -46,80 +46,133 @@ export function Screen({ children, keyboard = false, workspace = false, inModal 
   const layoutTabBar = useContext(TabBarMode);
   const tabBar = inModal ? 'hidden' : layoutTabBar;
   const { bottom } = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const compactWidth = width < 380;
   const ownScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollRef = suppliedScrollRef ?? ownScrollRef;
+  const containerRef = useRef<ComponentRef<typeof View>>(null);
   const viewportHeight = useRef(0);
   const scrollY = useRef(0);
+  const keyboardFrameRef = useRef<{ screenY: number; height: number } | null>(null);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [androidKeyboardInset, setAndroidKeyboardInset] = useState(0);
   useLayoutEffect(() => {
     if (contentKey !== undefined) scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [contentKey, scrollRef]);
 
+  const syncAndroidKeyboardInset = useCallback(() => {
+    if (!keyboard || Platform.OS !== 'android') return;
+    const frame = keyboardFrameRef.current;
+    if (!frame || frame.height <= 0) {
+      setAndroidKeyboardInset(0);
+      return;
+    }
+    const container = containerRef.current;
+    if (!container || typeof container.measureInWindow !== 'function') {
+      setAndroidKeyboardInset(frame.height);
+      return;
+    }
+    container.measureInWindow((_x, y, _w, h) => {
+      if (frame.screenY > 0 && h > 0) {
+        const overlap = Math.min(frame.height, Math.max(0, y + h - frame.screenY));
+        setAndroidKeyboardInset(overlap);
+      } else {
+        setAndroidKeyboardInset(frame.height);
+      }
+    });
+  }, [keyboard]);
+
   const scrollFocusedIntoView = useCallback(() => {
     if (!keyboard || Platform.OS === 'web') return;
     const scrollView = scrollRef.current;
-    const inner = scrollView?.getInnerViewRef();
     const focused = typeof TextInput.State?.currentlyFocusedInput === 'function'
       ? TextInput.State.currentlyFocusedInput()
       : null;
-    if (!scrollView || !inner || !focused || viewportHeight.current <= 0) return;
-    focused.measureLayout(
-      inner,
-      (_left, top, _width, height) => {
-        const clearance = 28;
-        const visibleBottom = scrollY.current + viewportHeight.current;
-        if (top + height + clearance > visibleBottom) {
-          scrollView.scrollTo({
-            y: Math.max(0, top + height + clearance - viewportHeight.current),
-            animated: true,
-          });
-        } else if (top < scrollY.current + 12) {
-          scrollView.scrollTo({ y: Math.max(0, top - 16), animated: true });
-        }
-      },
-      () => {},
-    );
+    if (!scrollView || !focused || viewportHeight.current <= 0) return;
+    const scrollToFit = (top: number, height: number) => {
+      const clearance = 36;
+      const visibleBottom = scrollY.current + viewportHeight.current;
+      if (top + height + clearance > visibleBottom) {
+        scrollView.scrollTo({
+          y: Math.max(0, top + height + clearance - viewportHeight.current),
+          animated: true,
+        });
+      } else if (top < scrollY.current + 12) {
+        scrollView.scrollTo({ y: Math.max(0, top - 16), animated: true });
+      }
+    };
+    const inner = scrollView.getInnerViewRef();
+    if (inner && typeof focused.measureLayout === 'function') {
+      focused.measureLayout(
+        inner,
+        (_left, top, _width, height) => scrollToFit(top, height),
+        () => {},
+      );
+      return;
+    }
+    if (typeof focused.measureInWindow === 'function' && typeof scrollView.measureInWindow === 'function') {
+      scrollView.measureInWindow((_sx, scrollTop) => {
+        focused.measureInWindow((_fx, inputTop, _fw, inputHeight) => {
+          scrollToFit(scrollY.current + (inputTop - scrollTop), inputHeight);
+        });
+      });
+    }
   }, [keyboard, scrollRef]);
 
   useEffect(() => {
     if (!keyboard || Platform.OS === 'web') return;
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const onShow = Keyboard.addListener(showEvent, () => {
+    const onShow = Keyboard.addListener(showEvent, (event) => {
       setKeyboardVisible(true);
+      if (Platform.OS === 'android') {
+        keyboardFrameRef.current = {
+          screenY: event.endCoordinates?.screenY ?? 0,
+          height: event.endCoordinates?.height ?? 0,
+        };
+        syncAndroidKeyboardInset();
+      }
       requestAnimationFrame(scrollFocusedIntoView);
     });
-    const onHide = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    const onHide = Keyboard.addListener(hideEvent, () => {
+      keyboardFrameRef.current = null;
+      setKeyboardVisible(false);
+      setAndroidKeyboardInset(0);
+    });
     return () => {
       onShow.remove();
       onHide.remove();
     };
-  }, [keyboard, scrollFocusedIntoView]);
+  }, [keyboard, scrollFocusedIntoView, syncAndroidKeyboardInset]);
 
   // The floating bar can overlap a scroll view nested in a project stack.
   // Reserve room at the end while keeping content visible underneath the glass on scroll.
   const tabClearance = tabBar === 'native' && !keyboardVisible ? { paddingBottom: bottom + 88 } : undefined;
   const safeEdges = tabBar !== 'hidden' || keyboardVisible ? ['top', 'left', 'right'] as const : undefined;
-  const frameStyle = [styles.frame, workspace && styles.workspaceFrame];
+  const frameStyle = [styles.frame, compactWidth && styles.compactFrame, workspace && styles.workspaceFrame];
   return <View style={styles.root}>
     <KeyboardAvoidingView style={styles.safe} enabled={keyboard} behavior={keyboard && Platform.OS === 'ios' ? 'padding' : undefined}>
       <SafeAreaView style={styles.safe} edges={safeEdges}>
-        {header ? <View style={[frameStyle, styles.header]}>{header}</View> : null}
-        <ScrollToFocusedInput.Provider value={keyboard ? scrollFocusedIntoView : null}>
-          <ScrollView ref={scrollRef}
-            contentContainerStyle={[frameStyle, styles.content, !!header && styles.withHeader, tabClearance]}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-            scrollEventThrottle={16}
-            onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
-            onLayout={(event) => {
-              viewportHeight.current = event.nativeEvent.layout.height;
-              if (keyboard && keyboardVisible) scrollFocusedIntoView();
-            }}>
-            {children}
-          </ScrollView>
-        </ScrollToFocusedInput.Provider>
-        {footer && !keyboardVisible ? <View style={[frameStyle, styles.footer]}>{footer}</View> : null}
+        <View ref={containerRef} style={styles.safe} onLayout={syncAndroidKeyboardInset}>
+          {header ? <View style={[frameStyle, styles.header]}>{header}</View> : null}
+          <View style={[styles.safe, androidKeyboardInset > 0 && { paddingBottom: androidKeyboardInset }]}>
+            <ScrollToFocusedInput.Provider value={keyboard ? scrollFocusedIntoView : null}>
+              <ScrollView ref={scrollRef}
+                contentContainerStyle={[frameStyle, styles.content, !!header && styles.withHeader, keyboardVisible && styles.keyboardContent, tabClearance]}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+                scrollEventThrottle={16}
+                onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
+                onLayout={(event) => {
+                  viewportHeight.current = event.nativeEvent.layout.height;
+                  if (keyboard && keyboardVisible) scrollFocusedIntoView();
+                }}>
+                {children}
+              </ScrollView>
+            </ScrollToFocusedInput.Provider>
+          </View>
+          {footer && !keyboardVisible ? <View style={[frameStyle, styles.footer]}>{footer}</View> : null}
+        </View>
       </SafeAreaView>
     </KeyboardAvoidingView>
   </View>;
@@ -179,8 +232,10 @@ const useStyles = createThemedStyles((color) => ({
   root: { flex: 1, backgroundColor: color.base },
   safe: { flex: 1 },
   frame: { width: '100%', maxWidth: 525, alignSelf: 'center', paddingHorizontal: 24 },
+  compactFrame: { paddingHorizontal: 18 },
   workspaceFrame: { maxWidth: 920, paddingHorizontal: 20 },
   content: { flexGrow: 1, paddingTop: 16, paddingBottom: 24 },
+  keyboardContent: { paddingBottom: 32 },
   withHeader: { paddingTop: 10 },
   header: { paddingTop: 8, paddingBottom: 8, gap: 8 },
   footer: { paddingTop: 10, paddingBottom: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.edge },

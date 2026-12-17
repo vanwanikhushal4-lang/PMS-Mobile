@@ -13,7 +13,8 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.velox.scm.mobile"
+      "bundleIdentifier": "com.velox.scm.mobile",
+      "buildNumber": "2"
     },
     "android": {
       "adaptiveIcon": {
@@ -22,7 +23,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": true,
-      "package": "com.velox.scm.mobile"
+      "package": "com.velox.scm.mobile",
+      "versionCode": 2
     },
     "web": {
       "favicon": "./assets/favicon.png"

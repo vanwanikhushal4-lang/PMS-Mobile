@@ -1,4 +1,4 @@
-import { useEffect, useState, type PropsWithChildren } from 'react';
+import { useEffect, useState, type ComponentRef, type PropsWithChildren, type Ref } from 'react';
 import { Animated, Easing, I18nManager, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions, type TextInputProps } from 'react-native';
 import { Icon, useScrollToFocusedInput } from './Primitives';
 import { GlassLayer, useGlassControls } from './Glass';
@@ -45,7 +45,7 @@ export function AccessRail({ labels, index }: { labels: readonly string[]; index
   </View>;
 }
 
-export function Field({ label, secret = false, ...props }: TextInputProps & { label: string; secret?: boolean }) {
+export function Field({ label, secret = false, ref, ...props }: TextInputProps & { label: string; secret?: boolean; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotion();
@@ -62,7 +62,7 @@ export function Field({ label, secret = false, ...props }: TextInputProps & { la
     <Text style={styles.label}>{label}</Text>
     <View style={styles.inputFrame}>
       <Animated.View pointerEvents="none" style={[styles.focus, { opacity: focus }]} />
-      <TextInput placeholderTextColor={color.subtle} selectionColor={color.blue} autoCapitalize="none" autoCorrect={false}
+      <TextInput ref={ref} placeholderTextColor={color.subtle} selectionColor={color.blue} autoCapitalize="none" autoCorrect={false}
         {...props} accessibilityLabel={label} secureTextEntry={secret && !shown}
         style={[styles.input, props.style]}
         onFocus={(event) => { focusBorder(true); if (scrollToFocusedInput) requestAnimationFrame(scrollToFocusedInput); props.onFocus?.(event); }}

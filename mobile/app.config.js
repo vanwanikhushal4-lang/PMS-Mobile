@@ -5,15 +5,22 @@ module.exports = ({ config }) => {
   const qaHttpOrigin = qaBuild ? process.env.EXPO_PUBLIC_PMS_QA_HTTP_ORIGIN?.trim() : undefined;
   const baseUrlRaw = (process.env.EXPO_PUBLIC_API_BASE_URL || process.env.EXPO_PUBLIC_SCM_URL || qaHttpOrigin || '').trim();
   const allowLanHttp = process.env.EXPO_PUBLIC_ALLOW_LAN_HTTP === '1' || process.env.EXPO_PUBLIC_SCM_IOS_LAN_HTTP === '1';
+  const allowedInsecureHttpHosts = new Set(
+    (process.env.EXPO_PUBLIC_ALLOW_INSECURE_HTTP_HOSTS || '')
+      .split(',')
+      .map((host) => host.trim().toLowerCase())
+      .filter(Boolean),
+  );
   const backendUrl = baseUrlRaw && (allowLanHttp || qaHttpOrigin) ? new URL(baseUrlRaw) : null;
 
   let nextIos = { ...config.ios };
   if (backendUrl && (allowLanHttp || backendUrl.protocol === 'http:')) {
     const qaLoopback = qaBuild && backendUrl.hostname === '127.0.0.1';
     const qaServer = backendUrl.origin === qaHttpOrigin;
-    const lanServer = allowLanHttp && (privateIpv4.test(backendUrl.hostname) || qaLoopback);
+    const explicitHttpHost = allowLanHttp && allowedInsecureHttpHosts.has(backendUrl.hostname.toLowerCase());
+    const lanServer = allowLanHttp && (privateIpv4.test(backendUrl.hostname) || qaLoopback || explicitHttpHost);
     if (backendUrl.protocol !== 'http:' || !(lanServer || qaServer) || backendUrl.username || backendUrl.password || backendUrl.search || backendUrl.hash) {
-      throw new Error('HTTP requires a private IPv4 URL or an approved iOS QA origin');
+      throw new Error('HTTP requires a private IPv4 URL, an approved iOS QA origin, or an explicit host in EXPO_PUBLIC_ALLOW_INSECURE_HTTP_HOSTS');
     }
     nextIos = {
       ...nextIos,

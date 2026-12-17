@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Keyboard, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Animated, Keyboard, Text, View, useWindowDimensions, type TextInput } from 'react-native';
 import { AuthError } from '../domain/errors';
 import { apiClient as authClient } from '../services/api/client';
 import { apiConfig as authConfig } from '../config/env';
@@ -43,7 +43,13 @@ export default function SignInScreen() {
   const [channel, setChannel] = useState<'email' | 'sms'>('email');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const { width, height, fontScale } = useWindowDimensions();
+  const compact = height < 720 || width < 380 || fontScale > 1.15;
   const flight = useRef<AbortController | null>(null);
+  const usernameRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const newPasswordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const confirmRef = useRef<ComponentRef<typeof TextInput>>(null);
   const arrival = useArrival(0, 12);
 
   const move = (value: Stage) => {
@@ -155,17 +161,21 @@ export default function SignInScreen() {
   return <Screen keyboard contentKey={stage.kind} header={<BrandedTopBar>
     <TextAction icon="back" label="Back to PMS" testID="auth-back" onPress={() => router.replace('/')} />
   </BrandedTopBar>}>
-    <Animated.View style={[styles.head, arrival]}>
+    <Animated.View style={[styles.head, compact && styles.compactHead, arrival]}>
 
       {authConfig?.lanHttp && <View style={styles.environment}><Icon name="link" /><Text style={type.caption}>SCM on your local network</Text></View>}
       {authClient && <AccessRail labels={recovery ? ['Account', 'Recovery code', 'New password'] : ['Account', 'Verification']} index={stageIndex} />}
     </Animated.View>
     {authClient ? <Phase key={stage.kind}>
-      <View style={styles.heading}><Text accessibilityRole="header" style={type.title}>{title}</Text><Text style={type.body}>{hint}</Text></View>
-      {(stage.kind === 'account' || stage.kind === 'recover') && <View style={styles.group}>
-        <Field label="Company code" testID="auth-company" value={companyCode} onChangeText={setCompany} editable={!busy} maxLength={48} />
-        <Field label="Username" testID="auth-username" value={username} onChangeText={setUsername} editable={!busy} autoComplete="username" maxLength={128} />
-        {stage.kind === 'account' && <Field label="Password" testID="auth-password" value={password} onChangeText={setPassword} editable={!busy} autoComplete="current-password" secret maxLength={512} onSubmitEditing={submit} />}
+      <View style={styles.heading}><Text accessibilityRole="header" style={[type.title, compact && styles.compactTitle]}>{title}</Text><Text style={type.body}>{hint}</Text></View>
+      {(stage.kind === 'account' || stage.kind === 'recover') && <View style={[styles.group, compact && styles.compactGroup]}>
+        <Field label="Company code" testID="auth-company" value={companyCode} onChangeText={setCompany} editable={!busy} maxLength={48}
+          returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => usernameRef.current?.focus()} />
+        <Field ref={usernameRef} label="Username" testID="auth-username" value={username} onChangeText={setUsername} editable={!busy} autoComplete="username" maxLength={128}
+          returnKeyType={stage.kind === 'account' ? 'next' : 'send'} submitBehavior={stage.kind === 'account' ? 'submit' : 'blurAndSubmit'}
+          onSubmitEditing={stage.kind === 'account' ? () => passwordRef.current?.focus() : submit} />
+        {stage.kind === 'account' && <Field ref={passwordRef} label="Password" testID="auth-password" value={password} onChangeText={setPassword} editable={!busy} autoComplete="current-password" secret maxLength={512}
+          returnKeyType="go" onSubmitEditing={submit} />}
       </View>}
       {stage.kind === 'recover' && !mobileApi && <View style={styles.channel} accessibilityRole="radiogroup">
         {(['email', 'sms'] as const).map((option) => <Text key={option} accessibilityRole="radio" accessibilityState={{ checked: channel === option, disabled: busy }}
@@ -173,10 +183,14 @@ export default function SignInScreen() {
       </View>}
       {stage.kind === 'mfa' && stage.pending.kind === 'enrollment' && <SetupCode uri={stage.pending.setupUri} />}
       {(stage.kind === 'mfa' || stage.kind === 'recover-code' || (stage.kind === 'reset' && mobileApi)) && <Field label="Six-digit code" testID="auth-code" value={code} maxLength={6}
-        onChangeText={(value) => setCode(value.replace(/\D/g, ''))} editable={!busy} keyboardType="number-pad" autoComplete="one-time-code" onSubmitEditing={submit} />}
-      {stage.kind === 'reset' && <View style={styles.group}>
-        <Field label="New password" testID="auth-new-password" value={password} onChangeText={setPassword} editable={!busy} autoComplete="new-password" secret maxLength={512} />
-        <Field label="Confirm password" testID="auth-confirm-password" value={confirm} onChangeText={setConfirm} editable={!busy} autoComplete="new-password" secret maxLength={512} onSubmitEditing={submit} />
+        onChangeText={(value) => setCode(value.replace(/\D/g, ''))} editable={!busy} keyboardType="number-pad" autoComplete="one-time-code"
+        returnKeyType={stage.kind === 'reset' ? 'next' : 'go'} submitBehavior={stage.kind === 'reset' ? 'submit' : 'blurAndSubmit'}
+        onSubmitEditing={stage.kind === 'reset' ? () => newPasswordRef.current?.focus() : submit} />}
+      {stage.kind === 'reset' && <View style={[styles.group, compact && styles.compactGroup]}>
+        <Field ref={newPasswordRef} label="New password" testID="auth-new-password" value={password} onChangeText={setPassword} editable={!busy} autoComplete="new-password" secret maxLength={512}
+          returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => confirmRef.current?.focus()} />
+        <Field ref={confirmRef} label="Confirm password" testID="auth-confirm-password" value={confirm} onChangeText={setConfirm} editable={!busy} autoComplete="new-password" secret maxLength={512}
+          returnKeyType="go" onSubmitEditing={submit} />
       </View>}
       {message ? <FormMessage message={message} /> : null}
       <Action label={busy ? 'Please wait…' : action} testID="auth-submit" busy={busy} onPress={stage.kind === 'reset-done' ? () => move({ kind: 'account' }) : submit} />
@@ -194,8 +208,8 @@ export default function SignInScreen() {
 }
 
 const useStyles = createThemedStyles((color) => ({
-  head: { gap: 24, marginBottom: 32 }, environment: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  heading: { gap: 8 }, group: { gap: 16 }, links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
+  head: { gap: 24, marginBottom: 32 }, compactHead: { gap: 14, marginBottom: 18 }, environment: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  heading: { gap: 8 }, compactTitle: { fontSize: 28, lineHeight: 34, letterSpacing: -0.5 }, group: { gap: 16 }, compactGroup: { gap: 12 }, links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
   channel: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   option: { paddingVertical: 12, paddingHorizontal: 12, minHeight: 44, borderRadius: 8, borderWidth: 1, borderColor: color.edge, color: color.muted, fontSize: 14 },
   selected: { borderColor: color.blue, backgroundColor: color.panel, color: color.text },
