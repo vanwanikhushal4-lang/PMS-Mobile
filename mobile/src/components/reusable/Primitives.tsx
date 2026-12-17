@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode, type RefObject } from 'react';
-import { Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ColorValue } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode, type RefObject } from 'react';
+import { Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ColorValue } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { GlassLayer, TabBarMode, useGlassControls } from './Glass';
+import { createRefreshRegistry, RefreshScopeContext, type RefreshHandler } from '../../state/refreshScope';
 import { useReducedMotion } from '../../theme/motion';
 import { createThemedStyles, usePalette } from '../../theme/theme';
 
@@ -38,10 +39,12 @@ export function useScrollToFocusedInput() {
   return useContext(ScrollToFocusedInput);
 }
 
-export function Screen({ children, keyboard = false, workspace = false, inModal = false, header, footer, contentKey, scrollRef: suppliedScrollRef }: PropsWithChildren<{
+export function Screen({ children, keyboard = false, workspace = false, inModal = false, header, footer, contentKey, scrollRef: suppliedScrollRef, onRefresh, refreshing = false }: PropsWithChildren<{
   keyboard?: boolean; workspace?: boolean; scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
   inModal?: boolean; header?: ReactNode; footer?: ReactNode; contentKey?: string | number;
+  onRefresh?: RefreshHandler; refreshing?: boolean;
 }>) {
+  const color = usePalette();
   const styles = useStyles();
   const layoutTabBar = useContext(TabBarMode);
   const tabBar = inModal ? 'hidden' : layoutTabBar;
@@ -56,6 +59,29 @@ export function Screen({ children, keyboard = false, workspace = false, inModal 
   const keyboardFrameRef = useRef<{ screenY: number; height: number } | null>(null);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [androidKeyboardInset, setAndroidKeyboardInset] = useState(0);
+  const [hasRegisteredRefreshers, setHasRegisteredRefreshers] = useState(false);
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const refreshEpochRef = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const refreshCoordinator = useMemo(
+    () => createRefreshRegistry(setHasRegisteredRefreshers),
+    [],
+  );
+  const canRefresh = Boolean(onRefresh) || hasRegisteredRefreshers;
+  const handleRefresh = useCallback(() => {
+    if (!canRefresh || pullRefreshing) return;
+    const epoch = ++refreshEpochRef.current;
+    setPullRefreshing(true);
+    void refreshCoordinator.runAll(onRefresh).finally(() => {
+      if (mountedRef.current && refreshEpochRef.current === epoch) setPullRefreshing(false);
+    });
+  }, [canRefresh, onRefresh, pullRefreshing, refreshCoordinator]);
   useLayoutEffect(() => {
     if (contentKey !== undefined) scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [contentKey, scrollRef]);
@@ -151,30 +177,41 @@ export function Screen({ children, keyboard = false, workspace = false, inModal 
   const safeEdges = tabBar !== 'hidden' || keyboardVisible ? ['top', 'left', 'right'] as const : undefined;
   const frameStyle = [styles.frame, compactWidth && styles.compactFrame, workspace && styles.workspaceFrame];
   return <View style={styles.root}>
-    <KeyboardAvoidingView style={styles.safe} enabled={keyboard} behavior={keyboard && Platform.OS === 'ios' ? 'padding' : undefined}>
-      <SafeAreaView style={styles.safe} edges={safeEdges}>
-        <View ref={containerRef} style={styles.safe} onLayout={syncAndroidKeyboardInset}>
-          {header ? <View style={[frameStyle, styles.header]}>{header}</View> : null}
-          <View style={[styles.safe, androidKeyboardInset > 0 && { paddingBottom: androidKeyboardInset }]}>
-            <ScrollToFocusedInput.Provider value={keyboard ? scrollFocusedIntoView : null}>
-              <ScrollView ref={scrollRef}
-                contentContainerStyle={[frameStyle, styles.content, !!header && styles.withHeader, keyboardVisible && styles.keyboardContent, tabClearance]}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-                scrollEventThrottle={16}
-                onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
-                onLayout={(event) => {
-                  viewportHeight.current = event.nativeEvent.layout.height;
-                  if (keyboard && keyboardVisible) scrollFocusedIntoView();
-                }}>
-                {children}
-              </ScrollView>
-            </ScrollToFocusedInput.Provider>
+    <RefreshScopeContext.Provider value={refreshCoordinator.registry}>
+      <KeyboardAvoidingView style={styles.safe} enabled={keyboard} behavior={keyboard && Platform.OS === 'ios' ? 'padding' : undefined}>
+        <SafeAreaView style={styles.safe} edges={safeEdges}>
+          <View ref={containerRef} style={styles.safe} onLayout={syncAndroidKeyboardInset}>
+            {header ? <View style={[frameStyle, styles.header]}>{header}</View> : null}
+            <View style={[styles.safe, androidKeyboardInset > 0 && { paddingBottom: androidKeyboardInset }]}>
+              <ScrollToFocusedInput.Provider value={keyboard ? scrollFocusedIntoView : null}>
+                <ScrollView ref={scrollRef}
+                  contentContainerStyle={[frameStyle, styles.content, !!header && styles.withHeader, keyboardVisible && styles.keyboardContent, tabClearance]}
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+                  refreshControl={canRefresh ? (
+                    <RefreshControl
+                      refreshing={pullRefreshing || refreshing}
+                      onRefresh={handleRefresh}
+                      tintColor={color.blue}
+                      colors={[color.blue]}
+                      progressBackgroundColor={color.panel}
+                    />
+                  ) : undefined}
+                  scrollEventThrottle={16}
+                  onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
+                  onLayout={(event) => {
+                    viewportHeight.current = event.nativeEvent.layout.height;
+                    if (keyboard && keyboardVisible) scrollFocusedIntoView();
+                  }}>
+                  {children}
+                </ScrollView>
+              </ScrollToFocusedInput.Provider>
+            </View>
+            {footer && !keyboardVisible ? <View style={[frameStyle, styles.footer]}>{footer}</View> : null}
           </View>
-          {footer && !keyboardVisible ? <View style={[frameStyle, styles.footer]}>{footer}</View> : null}
-        </View>
-      </SafeAreaView>
-    </KeyboardAvoidingView>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+    </RefreshScopeContext.Provider>
   </View>;
 }
 

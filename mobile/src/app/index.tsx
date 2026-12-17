@@ -1,4 +1,5 @@
 import { Redirect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
 import { Animated, Text, View } from 'react-native';
 import { useSession } from '../state/session';
 import { canOpenSpecialist } from '../domain/future/specialist-contract';
@@ -20,6 +21,22 @@ export default function WelcomeScreen() {
   const type = useTypography();
   const router = useRouter();
   const { state, retryRestore, discardRestore } = useSession();
+  const restoreWaiterRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (state.kind !== 'starting' && restoreWaiterRef.current) {
+      restoreWaiterRef.current();
+      restoreWaiterRef.current = null;
+    }
+  }, [state.kind]);
+  useEffect(() => () => {
+    restoreWaiterRef.current?.();
+    restoreWaiterRef.current = null;
+  }, []);
+  const handleRefresh = useCallback(() => new Promise<void>((resolve) => {
+    restoreWaiterRef.current?.();
+    restoreWaiterRef.current = resolve;
+    retryRestore();
+  }), [retryRestore]);
   const introduction = useArrival(0, 12);
   const controls = useArrival(95, 12);
   if (state.kind === 'active') {
@@ -30,12 +47,12 @@ export default function WelcomeScreen() {
         || capabilities.includes(teamAccess.directory) || canOpenSpecialist(capabilities) ? '/tasks'
         : canOpenSales(capabilities) || canOpenOrders(capabilities) ? '/sales' : hasServiceTab(role) ? '/workspace' : '/profile'} />;
   }
-  return <Screen>
+  return <Screen onRefresh={handleRefresh}>
     <View style={styles.main}>
       <Animated.View style={[styles.introduction, introduction]}>
         <VeloxMark prominent />
         <Text accessibilityRole="header" style={styles.title}>PMS</Text>
-        <Text style={type.body}>Your projectss, assigned work, and service incidents in one workspace.</Text>
+        <Text style={type.body}>Your projects, assigned work, and service incidents in one workspace.</Text>
       </Animated.View>
       <Animated.View style={[styles.controls, controls]}>
         {state.kind === 'restore-unavailable' ? <>

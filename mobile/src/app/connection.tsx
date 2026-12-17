@@ -63,7 +63,7 @@ export default function ConnectionScreen() {
   const tint = color[tone];
   const busy = status.kind === 'checking';
 
-  return <Screen>
+  return <Screen onRefresh={connectionConfig.kind === 'configured' ? check : undefined}>
     <Animated.View style={[styles.heading, heading]}>
       <View style={styles.navigation}>
         <BrandedTopBar>

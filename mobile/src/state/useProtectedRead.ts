@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Grant } from '../domain/auth/auth.contract';
 import { AuthError } from '../domain/errors';
 import { useFocusedForeground } from '../theme/motion';
+import { useRegisterScreenRefresh } from './refreshScope';
 import { useSession } from './session';
 
 type Read<T> = (grant: Grant, signal: AbortSignal) => Promise<T>;
@@ -14,6 +15,7 @@ export function useProtectedRead<T>(read: Read<T>, version = 0) {
   const expiresAt = active ? state.grant.expiresAt : 0;
   const focused = useFocusedForeground();
   const [revision, setRevision] = useState(0);
+  const refreshWaitersRef = useRef(new Set<() => void>());
   const [settled, setSettled] = useState<{
     read: Read<T>;
     token: string;
@@ -22,6 +24,17 @@ export function useProtectedRead<T>(read: Read<T>, version = 0) {
     result: ReadState<T>;
     lastReady: T | null;
   } | null>(null);
+
+  const settleRefresh = useCallback(() => {
+    for (const resolve of refreshWaitersRef.current) resolve();
+    refreshWaitersRef.current.clear();
+  }, []);
+
+  useEffect(() => () => settleRefresh(), [settleRefresh]);
+
+  useEffect(() => {
+    if (!sessionToken || !focused) settleRefresh();
+  }, [focused, sessionToken, settleRefresh]);
 
   useEffect(() => {
     if (!sessionToken || !focused) return;
@@ -40,6 +53,7 @@ export function useProtectedRead<T>(read: Read<T>, version = 0) {
               ? null
               : previous?.read === read && previous.token === sessionToken ? previous.lastReady : null,
         }));
+        settleRefresh();
       }
     };
     void read({ sessionToken, expiresAt }, request.signal)
@@ -47,11 +61,26 @@ export function useProtectedRead<T>(read: Read<T>, version = 0) {
       .catch((error: unknown) => {
         if (request.signal.aborted) return;
         const code = error instanceof AuthError ? error.code : undefined;
-        if (code === 'expired') expire(sessionToken);
-        else finish({ kind: 'error', code });
+        if (code === 'expired') {
+          settleRefresh();
+          expire(sessionToken);
+        } else {
+          finish({ kind: 'error', code });
+        }
       });
     return () => request.abort();
-  }, [expire, expiresAt, focused, read, revision, sessionToken, version]);
+  }, [expire, expiresAt, focused, read, revision, sessionToken, settleRefresh, version]);
+
+  const reload = useCallback(() => setRevision((current) => current + 1), []);
+  const refresh = useCallback(() => {
+    if (!sessionToken || !focused) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      refreshWaitersRef.current.add(resolve);
+      setRevision((current) => current + 1);
+    });
+  }, [focused, sessionToken]);
+
+  useRegisterScreenRefresh(sessionToken ? refresh : null);
 
   const sameRead = settled?.read === read && settled.token === sessionToken;
   const result: ReadState<T> = sameRead && settled.revision === revision && settled.version === version
@@ -59,6 +88,7 @@ export function useProtectedRead<T>(read: Read<T>, version = 0) {
   return {
     result,
     lastReady: sameRead ? settled.lastReady : null,
-    reload: () => setRevision((current) => current + 1),
+    reload,
+    refresh,
   };
 }
