@@ -7,7 +7,7 @@ import { createRefreshRegistry, RefreshScopeContext, type RefreshHandler } from 
 import { useReducedMotion } from '../../theme/motion';
 import { createThemedStyles, usePalette } from '../../theme/theme';
 
-export function Icon({ name, size = 18, tint, filled = false }: { name: 'arrow' | 'back' | 'close' | 'refresh' | 'link' | 'lock' | 'check' | 'eye' | 'eye-off' | 'exit' | 'home' | 'projects' | 'work' | 'briefcase' | 'service' | 'profile' | 'search' | 'bookmark' | 'sun' | 'moon'; size?: number; tint?: ColorValue; filled?: boolean }) {
+export function Icon({ name, size = 18, tint, filled = false }: { name: 'arrow' | 'back' | 'close' | 'refresh' | 'link' | 'lock' | 'check' | 'eye' | 'eye-off' | 'exit' | 'home' | 'projects' | 'work' | 'briefcase' | 'service' | 'reports' | 'profile' | 'search' | 'bookmark' | 'sun' | 'moon'; size?: number; tint?: ColorValue; filled?: boolean }) {
   const color = usePalette();
   const path = {
     arrow: 'M4 12h15m-6-6 6 6-6 6', back: 'M20 12H5m6 6-6-6 6-6', close: 'M6 6l12 12M18 6 6 18',
@@ -22,6 +22,7 @@ export function Icon({ name, size = 18, tint, filled = false }: { name: 'arrow' 
     work: 'M9 11l2 2 4-4m-6 8h6M8 4H6a2 2 0 0 0-2 2v14h16V6a2 2 0 0 0-2-2h-2M9 3h6v4H9z',
     briefcase: 'M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zm0 4h18m-10 0v2h2v-2',
     service: 'M4 13v-1a8 8 0 0 1 16 0v1m-13 6H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h2zm10 0h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2h-2zm2 0c0 2-2 3-6 3',
+    reports: 'M4 20h16M7 16v-5m5 5V6m5 10v-8',
     profile: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2c0-3 4-5 8-5s8 2 8 5v2',
     search: 'M16 11a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm-1.5 3.5L20 20',
     bookmark: 'M6 3h12v18l-6-4-6 4z',

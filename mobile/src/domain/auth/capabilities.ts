@@ -10,6 +10,10 @@ export function isManagingDirector(role: string): boolean {
   return role.trim().toLowerCase() === 'md';
 }
 
+export function isAdminRole(role: string): boolean {
+  return role.trim().toLowerCase() === 'admin';
+}
+
 export function mapMobileCapabilities(role: string, permissions: readonly string[]): string[] {
   const caps = new Set<string>(permissions.filter((entry) => capabilityPattern.test(entry)));
   const normalizedRole = role.trim().toLowerCase();
@@ -28,6 +32,9 @@ export function mapMobileCapabilities(role: string, permissions: readonly string
   if (normalizedRole === 'md' || normalizedRole === 'admin' || hasPerm('requirement_documents', 'md', 'admin')) {
     caps.add('projects.requirement-review');
     caps.add('projects.understanding-review');
+  }
+  if (normalizedRole === 'admin') {
+    caps.add('pms.reports.read');
   }
   if (normalizedRole === 'head_projects' || normalizedRole === 'head projects' || normalizedRole === 'project_head') {
     caps.add('projects.understanding-review');

@@ -9,6 +9,7 @@ import { taskActivityRead } from '../domain/tasks/task-register';
 import { assignedByMe, assignedToMe } from '../domain/tasks/work-queues';
 import { teamAccess } from '../domain/projects/team-contract';
 import { hasServiceTab } from '../domain/helpdesk/workspace-contract';
+import { isAdminRole } from '../domain/auth/capabilities';
 import { isManagingDirector } from '../domain/projects/md-home';
 import { FormMessage, TextAction } from '../components/reusable/Access';
 import { VeloxMark } from '../components/reusable/Brand';
@@ -45,7 +46,7 @@ export default function WelcomeScreen() {
     return <Redirect href={capabilities.includes('projects.read') ? '/projects'
       : capabilities.includes(assignedByMe) || capabilities.includes(assignedToMe) || capabilities.includes(taskActivityRead)
         || capabilities.includes(teamAccess.directory) || canOpenSpecialist(capabilities) ? '/tasks'
-        : canOpenSales(capabilities) || canOpenOrders(capabilities) ? '/sales' : hasServiceTab(role) ? '/workspace' : '/profile'} />;
+        : canOpenSales(capabilities) || canOpenOrders(capabilities) ? '/sales' : hasServiceTab(role) ? '/workspace' : isAdminRole(role) ? '/pms-reports' : '/profile'} />;
   }
   return <Screen onRefresh={handleRefresh}>
     <View style={styles.main}>

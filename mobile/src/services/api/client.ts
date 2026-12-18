@@ -7,6 +7,7 @@ import { createDocumentsService } from './documents.service.ts';
 import { createFutureModulesService } from './future.service.ts';
 import { createHelpdeskService } from './helpdesk.service.ts';
 import { createMastersAndProjectsService } from './projects.service.ts';
+import { createPmsReportsService } from './pms-reports.service.ts';
 import { createTasksService } from './tasks.service.ts';
 import { readProjectStaffing, readStaffingOptions, readTeamPage, type StaffingRole } from '../../domain/projects/team-contract.ts';
 import { asRecord, posInt } from '../../domain/common/parsers.ts';
@@ -30,6 +31,7 @@ export function createApiClient(
   const documents = createDocumentsService(http, { ensureProject: projects.ensureProject });
   const helpdesk = createHelpdeskService(http);
   const future = createFutureModulesService(http);
+  const pmsReports = createPmsReportsService(http);
 
   return {
     http,
@@ -72,6 +74,7 @@ export function createApiClient(
     ...documents,
     ...helpdesk,
     ...future,
+    ...pmsReports,
   };
 }
 

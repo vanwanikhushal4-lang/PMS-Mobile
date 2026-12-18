@@ -14,6 +14,10 @@ export const ENDPOINTS = {
   },
 
   dashboard: 'dashboard',
+  pmsReports: {
+    today: 'pms/reports/today',
+    dateRange: 'pms/reports/date-range',
+  },
   notifications: 'notifications',
   directReports: 'users/me/direct-reports',
   myTeam: 'users/me/team',

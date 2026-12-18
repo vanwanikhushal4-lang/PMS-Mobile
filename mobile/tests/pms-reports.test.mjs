@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { create as createAxios } from 'axios';
+import { resolveApiConfig } from '../src/config/env.ts';
+import { decodeMobileIdentity, isAdminRole } from '../src/domain/auth/capabilities.ts';
+import { decodePmsReport, pmsReportDateProblem } from '../src/domain/reports/pms-reports-contract.ts';
+import { createApiClient } from '../src/services/api/client.ts';
+
+test('isAdminRole and decodeMobileIdentity grant pms.reports.read only for Admin accounts', () => {
+  assert.equal(isAdminRole('Admin'), true);
+  assert.equal(isAdminRole('ADMIN'), true);
+  assert.equal(isAdminRole('Developer'), false);
+  assert.equal(isAdminRole('MD'), false);
+
+  const admin = decodeMobileIdentity({ username: 'admin1', companyCode: 'vspl', role: 'Admin', permissions: ['Home', 'PMS'] });
+  assert.equal(admin.capabilities.includes('pms.reports.read'), true);
+
+  const dev = decodeMobileIdentity({ username: 'dev1', companyCode: 'vspl', role: 'Developer', permissions: ['Home', 'PMS'] });
+  assert.equal(dev.capabilities.includes('pms.reports.read'), false);
+});
+
+test('decodePmsReport parses today and date-range payloads and validates date ranges', () => {
+  const today = decodePmsReport({
+    status: 'success',
+    data: {
+      reportType: 'today',
+      company: 'Velox Solutions Pvt. Ltd.',
+      dateBy: 'assignDate',
+      from: '2026-12-18',
+      to: '2026-12-18',
+      total: 41,
+      summary: { total: 41, pending: 20, completed: 21, onHold: 0, overdue: 11 },
+      items: [
+        {
+          id: 18164,
+          taskId: 'UCO Bank-382',
+          customer: 'UCO Bank',
+          productSuit: 'ScanPlus',
+          productTool: 'Application Whitelisting',
+          functionName: 'Development',
+          module: 'Policy Management',
+          status: 'Pending',
+          assignedTo: 'Test Developer',
+        },
+      ],
+    },
+  }, 'today');
+
+  assert.equal(today?.reportType, 'today');
+  assert.equal(today?.summary.pending, 20);
+  assert.equal(today?.summary.completed, 21);
+  assert.equal(today?.summary.overdue, 11);
+  assert.equal(today?.items[0].reference, 'UCO Bank-382');
+  assert.equal(today?.items[0].suite, 'ScanPlus');
+
+  assert.equal(decodePmsReport({ status: 'error', data: null }, 'today'), null);
+  assert.equal(decodePmsReport({ status: 'success', data: { reportType: 'today', items: [] } }, 'date-range'), null);
+
+  assert.equal(pmsReportDateProblem('2026-12-01', '2026-12-17'), '');
+  assert.equal(pmsReportDateProblem('2026-12-18', '2026-12-17'), 'End date must be on or after start date.');
+  assert.equal(pmsReportDateProblem('2026-02-30', '2026-12-17'), 'Choose valid start and end dates.');
+});
+
+test('createApiClient requests pms/reports/today and pms/reports/date-range with query params and handles 403', async () => {
+  const seen = [];
+  const config = resolveApiConfig('https://scm.test');
+  const http = createAxios({
+    adapter: async (req) => {
+      seen.push({ url: req.url, auth: req.headers?.Authorization });
+      if (req.headers?.Authorization === 'Bearer denied-token') {
+        return { data: { message: 'Forbidden' }, status: 403, statusText: 'Forbidden', headers: { 'content-type': 'application/json' }, config: req };
+      }
+      const isToday = req.url.includes('/pms/reports/today');
+      return {
+        status: 200,
+        statusText: 'OK',
+        headers: { 'content-type': 'application/json' },
+        config: req,
+        data: {
+          status: 'success',
+          data: {
+            reportType: isToday ? 'today' : 'date-range',
+            company: 'Velox Solutions Pvt. Ltd.',
+            dateBy: 'assignDate',
+            from: isToday ? '2026-12-18' : '2026-12-01',
+            to: isToday ? '2026-12-18' : '2026-12-17',
+            total: 1,
+            summary: { total: 1, pending: 1, completed: 0, onHold: 0, overdue: 0 },
+            items: [{ id: 18123, taskId: 'psb-64', customer: 'psb', productSuit: 'ScanPlus', productTool: 'AM Ticket', module: 'Dashboard' }],
+          },
+        },
+      };
+    },
+  });
+
+  const client = createApiClient(config, http);
+  const grant = { sessionToken: 'admin-token', expiresAt: Date.now() + 60_000 };
+
+  const today = await client.pmsTodayReport(grant, 'assignDate');
+  assert.equal(today.reportType, 'today');
+  assert.equal(seen[0].url, 'https://scm.test/api/mobile/pms/reports/today?dateBy=assignDate');
+  assert.equal(seen[0].auth, 'Bearer admin-token');
+
+  const range = await client.pmsDateRangeReport(grant, { from: '2026-12-01', to: '2026-12-17', dateBy: 'assignDate' });
+  assert.equal(range.reportType, 'date-range');
+  assert.equal(range.items[0].reference, 'psb-64');
+  assert.equal(seen[1].url, 'https://scm.test/api/mobile/pms/reports/date-range?from=2026-12-01&to=2026-12-17&dateBy=assignDate');
+
+  await assert.rejects(() => client.pmsTodayReport({ sessionToken: 'denied-token', expiresAt: grant.expiresAt }), { code: 'forbidden' });
+});
