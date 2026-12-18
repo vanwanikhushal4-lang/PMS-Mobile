@@ -34,6 +34,7 @@ export function Icon({ name, size = 18, tint, filled = false }: { name: 'arrow' 
 }
 
 const ScrollToFocusedInput = createContext<(() => void) | null>(null);
+export const ScreenOverlayContext = createContext<((node: ReactNode | null) => void) | null>(null);
 
 export function useScrollToFocusedInput() {
   return useContext(ScrollToFocusedInput);
@@ -61,6 +62,7 @@ export function Screen({ children, keyboard = false, workspace = false, inModal 
   const [androidKeyboardInset, setAndroidKeyboardInset] = useState(0);
   const [hasRegisteredRefreshers, setHasRegisteredRefreshers] = useState(false);
   const [pullRefreshing, setPullRefreshing] = useState(false);
+  const [overlay, setOverlay] = useState<ReactNode>(null);
   const refreshEpochRef = useRef(0);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -177,41 +179,44 @@ export function Screen({ children, keyboard = false, workspace = false, inModal 
   const safeEdges = tabBar !== 'hidden' || keyboardVisible ? ['top', 'left', 'right'] as const : undefined;
   const frameStyle = [styles.frame, compactWidth && styles.compactFrame, workspace && styles.workspaceFrame];
   return <View style={styles.root}>
-    <RefreshScopeContext.Provider value={refreshCoordinator.registry}>
-      <KeyboardAvoidingView style={styles.safe} enabled={keyboard} behavior={keyboard && Platform.OS === 'ios' ? 'padding' : undefined}>
-        <SafeAreaView style={styles.safe} edges={safeEdges}>
-          <View ref={containerRef} style={styles.safe} onLayout={syncAndroidKeyboardInset}>
-            {header ? <View style={[frameStyle, styles.header]}>{header}</View> : null}
-            <View style={[styles.safe, androidKeyboardInset > 0 && { paddingBottom: androidKeyboardInset }]}>
-              <ScrollToFocusedInput.Provider value={keyboard ? scrollFocusedIntoView : null}>
-                <ScrollView ref={scrollRef}
-                  contentContainerStyle={[frameStyle, styles.content, !!header && styles.withHeader, keyboardVisible && styles.keyboardContent, tabClearance]}
-                  keyboardShouldPersistTaps="handled"
-                  keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-                  refreshControl={canRefresh ? (
-                    <RefreshControl
-                      refreshing={pullRefreshing || refreshing}
-                      onRefresh={handleRefresh}
-                      tintColor={color.blue}
-                      colors={[color.blue]}
-                      progressBackgroundColor={color.panel}
-                    />
-                  ) : undefined}
-                  scrollEventThrottle={16}
-                  onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
-                  onLayout={(event) => {
-                    viewportHeight.current = event.nativeEvent.layout.height;
-                    if (keyboard && keyboardVisible) scrollFocusedIntoView();
-                  }}>
-                  {children}
-                </ScrollView>
-              </ScrollToFocusedInput.Provider>
+    <ScreenOverlayContext.Provider value={setOverlay}>
+      <RefreshScopeContext.Provider value={refreshCoordinator.registry}>
+        <KeyboardAvoidingView style={styles.safe} enabled={keyboard} behavior={keyboard && Platform.OS === 'ios' ? 'padding' : undefined}>
+          <SafeAreaView style={styles.safe} edges={safeEdges}>
+            <View ref={containerRef} style={styles.safe} onLayout={syncAndroidKeyboardInset}>
+              {header ? <View style={[frameStyle, styles.header]}>{header}</View> : null}
+              <View style={[styles.safe, androidKeyboardInset > 0 && { paddingBottom: androidKeyboardInset }]}>
+                <ScrollToFocusedInput.Provider value={keyboard ? scrollFocusedIntoView : null}>
+                  <ScrollView ref={scrollRef}
+                    contentContainerStyle={[frameStyle, styles.content, !!header && styles.withHeader, keyboardVisible && styles.keyboardContent, tabClearance]}
+                    keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+                    refreshControl={canRefresh ? (
+                      <RefreshControl
+                        refreshing={pullRefreshing || refreshing}
+                        onRefresh={handleRefresh}
+                        tintColor={color.blue}
+                        colors={[color.blue]}
+                        progressBackgroundColor={color.panel}
+                      />
+                    ) : undefined}
+                    scrollEventThrottle={16}
+                    onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
+                    onLayout={(event) => {
+                      viewportHeight.current = event.nativeEvent.layout.height;
+                      if (keyboard && keyboardVisible) scrollFocusedIntoView();
+                    }}>
+                    {children}
+                  </ScrollView>
+                </ScrollToFocusedInput.Provider>
+              </View>
+              {footer && !keyboardVisible ? <View style={[frameStyle, styles.footer]}>{footer}</View> : null}
             </View>
-            {footer && !keyboardVisible ? <View style={[frameStyle, styles.footer]}>{footer}</View> : null}
-          </View>
-        </SafeAreaView>
-      </KeyboardAvoidingView>
-    </RefreshScopeContext.Provider>
+          </SafeAreaView>
+        </KeyboardAvoidingView>
+      </RefreshScopeContext.Provider>
+    </ScreenOverlayContext.Provider>
+    {overlay ? <View style={[StyleSheet.absoluteFill, styles.overlay]}>{overlay}</View> : null}
   </View>;
 }
 
@@ -267,6 +272,7 @@ export const useTypography = createThemedStyles((color) => ({
 
 const useStyles = createThemedStyles((color) => ({
   root: { flex: 1, backgroundColor: color.base },
+  overlay: { backgroundColor: color.base, zIndex: 20, elevation: 20 },
   safe: { flex: 1 },
   frame: { width: '100%', maxWidth: 525, alignSelf: 'center', paddingHorizontal: 24 },
   compactFrame: { paddingHorizontal: 18 },
