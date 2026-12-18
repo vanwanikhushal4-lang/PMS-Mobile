@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Animated, Easing, I18nManager, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Animated, Easing, I18nManager, ScrollView, Text, View } from 'react-native';
 import { AuthError } from '../../../domain/errors';
 import type { Grant } from '../../../domain/auth/auth.contract';
 import type { ProjectProgress } from '../../../domain/projects/projects-contract';
@@ -27,12 +27,15 @@ export default function ProjectDetailScreen() {
   const styles = useStyles();
   const type = useTypography();
   const { state } = useSession();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const tasksAnchor = useRef<ComponentRef<typeof View>>(null);
   const capabilities = state.kind === 'active' ? state.session.identity.capabilities : [];
   const canReadTeam = capabilities.includes(teamAccess.project);
   const canReadTasks = canReadTeam || capabilities.includes('tasks.assigned-by-me');
   const canReadMain = state.kind === 'active' && state.session.identity.capabilities.includes('tasks.main.read');
   const [showMain, setShowMain] = useState(false);
   const [member, setMember] = useState<{ projectId: number; person: TeamMember } | null>(null);
+  const [scrollToTasks, setScrollToTasks] = useState(false);
   const [teamVersion, setTeamVersion] = useState(0);
   const { id, created, view } = useLocalSearchParams<{ id: string; created?: string; view?: string }>();
   const [pane, setPane] = useState(() => ({ index: view === 'records' ? 3 : 0, shift: 0 }));
@@ -40,6 +43,19 @@ export default function ProjectDetailScreen() {
   const idNumber = typeof id === 'string' && /^[1-9]\d{0,9}$/.test(id) ? Number(id) : 0;
   const projectId = idNumber <= 2_147_483_647 ? idNumber : 0;
   const selectedMember = canReadTeam && member?.projectId === projectId ? member.person : null;
+  useEffect(() => {
+    if (!scrollToTasks || !selectedMember) return;
+    const frame = requestAnimationFrame(() => {
+      const scroll = scrollRef.current;
+      const target = tasksAnchor.current;
+      const content = scroll?.getInnerViewRef();
+      if (scroll && target && content) {
+        target.measureLayout(content, (_x, y) => scroll.scrollTo({ y: Math.max(0, y - 12), animated: true }), () => {});
+      }
+      setScrollToTasks(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [scrollToTasks, selectedMember]);
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
     if (!projectId) return Promise.reject(new AuthError('not-found'));
     if (!authClient) return Promise.reject(new AuthError('unavailable'));
@@ -49,7 +65,7 @@ export default function ProjectDetailScreen() {
   const item = result.kind === 'ready' ? result.data : result.kind === 'loading' ? lastReady : null;
   const missing = result.kind === 'error' && (result.code === 'not-found' || result.code === 'forbidden');
 
-  return <Screen keyboard workspace header={<BrandedTopBar>
+  return <Screen keyboard workspace scrollRef={scrollRef} header={<BrandedTopBar>
       <TextAction icon="back" label="All projects" onPress={() => router.canGoBack() ? router.back() : router.replace('/projects')} />
     </BrandedTopBar>}>
     <View style={styles.content}>
@@ -68,18 +84,21 @@ export default function ProjectDetailScreen() {
           staffing={item.staffing} onChanged={() => { setTeamVersion((version) => version + 1); reload(); }} /> : null}
         {canReadTeam ? <TeamRoster key={item.id} projectId={item.id} version={teamVersion} onMember={(person) => {
           setMember({ projectId: item.id, person });
+          setScrollToTasks(true);
           setShowMain(false);
           setPane({ index: 0, shift: 0 });
         }} /> : null}
         {showMain && canReadMain ? <TaskRegister key={item.id} project={item} close={() => setShowMain(false)} /> : <>
         {canReadMain ? <TextAction label="Main tasks" testID="open-main-tasks" onPress={() => setShowMain(true)} /> : null}
-        {canReadTasks ? <WorkspaceTabs labels={views} index={pane.index} onSelect={(index) => setPane((current) => index === current.index ? current : {
+        {canReadTasks ? <View ref={tasksAnchor}>
+        <WorkspaceTabs labels={views} index={pane.index} onSelect={(index) => setPane((current) => index === current.index ? current : {
           index, shift: 18 * Math.sign(index - current.index) * (I18nManager.isRTL ? -1 : 1),
-        })} /> : null}
-        {canReadTasks ? <ProjectTasks key={item.id + ':' + (selectedMember?.id ?? 'all')} id={item.id} projectName={item.name}
+        })} />
+        <ProjectTasks key={item.id + ':' + (selectedMember?.id ?? 'all')} id={item.id} projectName={item.name}
           assignee={selectedMember} clearAssignee={() => setMember(null)} canAssignTasks={item.staffing?.canAssignTasks}
           view={records ? null : taskViews[pane.index]} shift={pane.shift}
-          onProjectChanged={() => { reload(); setTeamVersion((version) => version + 1); }} /> : null}
+          onProjectChanged={() => { reload(); setTeamVersion((version) => version + 1); }} />
+        </View> : null}
         {records ? <Phase shift={pane.shift}>
           <DetailRecord rows={[
             ['Product suite', item.suite], ['Product tool', item.tool], ['Function', item.function], ['Responsibility', item.responsibility],
