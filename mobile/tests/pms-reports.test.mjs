@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { create as createAxios } from 'axios';
 import { resolveApiConfig } from '../src/config/env.ts';
 import { decodeMobileIdentity, isAdminRole } from '../src/domain/auth/capabilities.ts';
-import { decodePmsReport, pmsReportDateProblem } from '../src/domain/reports/pms-reports-contract.ts';
+import { decodePmsReport, isReportItemOverdue, pmsReportDateProblem } from '../src/domain/reports/pms-reports-contract.ts';
 import { createApiClient } from '../src/services/api/client.ts';
 
 test('isAdminRole and decodeMobileIdentity grant pms.reports.read only for Admin accounts', () => {
@@ -59,6 +59,23 @@ test('decodePmsReport parses today and date-range payloads and validates date ra
   assert.equal(pmsReportDateProblem('2026-12-01', '2026-12-17'), '');
   assert.equal(pmsReportDateProblem('2026-12-18', '2026-12-17'), 'End date must be on or after start date.');
   assert.equal(pmsReportDateProblem('2026-02-30', '2026-12-17'), 'Choose valid start and end dates.');
+
+  const decoded = decodePmsReport({
+    status: 'success',
+    data: {
+      reportType: 'today',
+      items: [
+        { id: 1, status: 'Pending', endDate: '17.12.2026' },
+        { id: 2, status: 'Pending', endDate: '18-12-2026 11:00' },
+        { id: 3, status: 'Pending', endDate: '2026-12-19', overdue: true },
+        { id: 4, status: 'Completed', endDate: '17.12.2026', overdue: true },
+      ],
+    },
+  }, 'today');
+  assert.equal(isReportItemOverdue(decoded.items[0], '2026-12-18', Date.parse('2026-12-18T11:30:00Z')), true);
+  assert.equal(isReportItemOverdue(decoded.items[1], '2026-12-18', new Date(2026, 11, 18, 16, 0).getTime()), true);
+  assert.equal(isReportItemOverdue(decoded.items[2], '2026-12-18', Date.parse('2026-12-18T11:30:00Z')), true);
+  assert.equal(isReportItemOverdue(decoded.items[3], '2026-12-18', Date.parse('2026-12-18T11:30:00Z')), false);
 });
 
 test('createApiClient requests pms/reports/today and pms/reports/date-range with query params and handles 403', async () => {

@@ -1,4 +1,5 @@
 import { asList, asRecord, firstStr, posInt } from '../common/parsers.ts';
+import { taskDay } from '../projects/project-schedule.ts';
 
 export type PmsReportType = 'today' | 'date-range';
 
@@ -38,6 +39,7 @@ export type PmsReportItem = {
   dueAt: string;
   taskUpdateDate: string;
   remark: string;
+  overdue: boolean | null;
 };
 
 export type PmsReportData = {
@@ -105,7 +107,46 @@ function mapReportItem(row: Record<string, unknown>, index: number): PmsReportIt
     dueAt: firstStr(row, ['dueAt']),
     taskUpdateDate: firstStr(row, ['taskUpdateDate']),
     remark: firstStr(row, ['remark']),
+    overdue: typeof row.overdue === 'boolean' ? row.overdue
+      : typeof row.isOverdue === 'boolean' ? row.isOverdue : null,
   };
+}
+
+export function isReportItemCompleted(item: Pick<PmsReportItem, 'status' | 'lifecycleStatus'>): boolean {
+  return item.lifecycleStatus.toUpperCase() === 'COMPLETED' || /^(completed|closed|done)$/i.test(item.status.trim());
+}
+
+export function isReportItemOnHold(item: Pick<PmsReportItem, 'status' | 'lifecycleStatus'>): boolean {
+  return /hold/i.test(item.status) || /hold/i.test(item.lifecycleStatus);
+}
+
+export function isReportItemOverdue(
+  item: Pick<PmsReportItem, 'status' | 'lifecycleStatus' | 'dueAt' | 'endDate' | 'overdue'>,
+  todayIso: string,
+  nowMs = Date.now(),
+): boolean {
+  if (isReportItemCompleted(item)) return false;
+  if (item.overdue !== null) return item.overdue;
+  if (/overdue/i.test(item.status)) return true;
+  const raw = (item.dueAt || item.endDate).trim();
+  if (!raw || raw === 'NA') return false;
+  const dueDay = taskDay(raw);
+  const todayDay = taskDay(todayIso);
+  if (dueDay !== null && todayDay !== null) return dueDay < todayDay;
+  const legacyDateTime = /^(\d{1,2})([./-])(\d{1,2})\2(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(raw);
+  if (legacyDateTime) {
+    const parsed = new Date(
+      Number(legacyDateTime[4]),
+      Number(legacyDateTime[3]) - 1,
+      Number(legacyDateTime[1]),
+      Number(legacyDateTime[5]),
+      Number(legacyDateTime[6]),
+      Number(legacyDateTime[7] ?? 0),
+    ).getTime();
+    return Number.isFinite(parsed) && parsed < nowMs;
+  }
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) && parsed < nowMs;
 }
 
 export function decodePmsReport(raw: unknown, expectedType?: PmsReportType): PmsReportData | null {

@@ -4,6 +4,9 @@ import type { Grant } from '../../domain/auth/auth.contract';
 import { isAdminRole } from '../../domain/auth/capabilities';
 import { AuthError } from '../../domain/errors';
 import {
+  isReportItemCompleted,
+  isReportItemOnHold,
+  isReportItemOverdue,
   pmsReportDateProblem,
   type PmsReportItem,
   type PmsReportType,
@@ -43,30 +46,13 @@ function monthStartIso(): string {
   return localIsoDate(date);
 }
 
-function isCompletedItem(item: PmsReportItem): boolean {
-  return item.lifecycleStatus.toUpperCase() === 'COMPLETED' || /^(completed|closed|done)$/i.test(item.status.trim());
-}
-
-function isOnHoldItem(item: PmsReportItem): boolean {
-  return /hold/i.test(item.status) || /hold/i.test(item.lifecycleStatus);
-}
-
-function isOverdueItem(item: PmsReportItem, today: string): boolean {
-  if (isCompletedItem(item)) return false;
-  const raw = item.dueAt || item.endDate;
-  if (!raw || raw === 'NA') return false;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw < today;
-  const parsed = Date.parse(raw);
-  return Number.isFinite(parsed) && parsed < Date.now();
-}
-
 function matchesStatus(item: PmsReportItem, filter: StatusFilter, today: string): boolean {
   switch (filter) {
     case 'all': return true;
-    case 'completed': return isCompletedItem(item);
-    case 'onHold': return isOnHoldItem(item);
-    case 'pending': return !isCompletedItem(item) && !isOnHoldItem(item);
-    case 'overdue': return isOverdueItem(item, today);
+    case 'completed': return isReportItemCompleted(item);
+    case 'onHold': return isReportItemOnHold(item);
+    case 'pending': return !isReportItemCompleted(item) && !isReportItemOnHold(item);
+    case 'overdue': return isReportItemOverdue(item, today);
   }
 }
 
@@ -252,7 +238,7 @@ function PmsReportsWorkspace() {
         {visibleItems.length ? <View style={styles.list}>
           {visibleItems.map((item) => {
             const open = expandedId === item.id;
-            const completed = isCompletedItem(item);
+            const completed = isReportItemCompleted(item);
             const context = [item.customer, item.suite, item.tool].filter((part) => part && part !== 'NA').join(' · ');
             const people = [item.assignedTo && `Assignee: ${item.assignedTo}`, item.assignedDate && item.assignedDate !== 'NA' ? `Assigned ${item.assignedDate}` : '']
               .filter(Boolean).join(' · ');
