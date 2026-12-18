@@ -52,6 +52,15 @@ export function scheduleLabel(day: number, includeYear = false) {
   return (includeYear ? fullDateLabel : dateLabel).format(day * dayMs);
 }
 
+export function taskDateLabel(value: string) {
+  const normalized = value.trim();
+  if (!normalized || /^(?:n\/?a|unset)$/i.test(normalized)) return '';
+  const day = taskDay(normalized);
+  if (day !== null) return scheduleLabel(day, true);
+  const date = new Date(normalized);
+  return Number.isFinite(date.getTime()) ? dueDateTimeLabel.format(date) : normalized;
+}
+
 export function taskDeadline(day: number, clock: string) {
   const time = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock.trim());
   if (!time) return null;

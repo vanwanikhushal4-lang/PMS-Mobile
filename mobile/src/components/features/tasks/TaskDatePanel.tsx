@@ -7,6 +7,7 @@ import { apiClient as authClient } from '../../../services/api/client';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { useSession } from '../../../state/session';
 import type { TaskDates } from '../../../domain/tasks/tasks-contract';
+import { taskDateLabel } from '../../../domain/projects/project-schedule';
 import { Field, FormMessage, Phase, TextAction } from '../../reusable/Access';
 import { Action, Icon, useTypography } from '../../reusable/Primitives';
 import { TaskHistoryPages } from './TaskRegisters';
@@ -154,9 +155,9 @@ export function TaskDatePanel({ id, onChanged }: { id: number; onChanged: (actio
           } : undefined} /> : null}
         {result.data.history.map((entry) => <View key={entry.id} style={styles.entry}>
           <Text style={type.eyebrow}>{[entry.approvedAt, entry.by].filter(Boolean).join(' · ')}</Text>
-          <Text style={type.body}>{'Due ' + (entry.due || 'unset') + ' → ' + (entry.revisedDue || 'unset')}</Text>
+          <Text style={type.body}>{'Due ' + (taskDateLabel(entry.due) || 'unset') + ' → ' + (taskDateLabel(entry.revisedDue) || 'unset')}</Text>
           {entry.start !== entry.revisedStart
-            ? <Text style={type.caption}>{'Start ' + (entry.start || 'unset') + ' → ' + (entry.revisedStart || 'unset')}</Text> : null}
+            ? <Text style={type.caption}>{'Start ' + (taskDateLabel(entry.start) || 'unset') + ' → ' + (taskDateLabel(entry.revisedStart) || 'unset')}</Text> : null}
           {entry.reason ? <Text style={type.caption}>{entry.reason}</Text> : null}
           {entry.requestedBy || entry.requestedAt ? <Text style={type.caption}>Requested {[entry.requestedBy, entry.requestedAt].filter(Boolean).join(' · ')}</Text> : null}
         </View>)}
@@ -204,8 +205,8 @@ function Dates({ label, start, due, proposed = false }: { label: string; start: 
       <Icon name={proposed ? 'arrow' : 'work'} size={14} tint={proposed ? color.blue : color.subtle} />
       <Text style={proposed ? type.eyebrow : type.caption}>{label}</Text>
     </View>
-    <Text style={styles.value}>Start {start || 'unset'}</Text>
-    <Text style={styles.value}>Due {due || 'unset'}</Text>
+    <Text style={styles.value}>Start {taskDateLabel(start) || 'unset'}</Text>
+    <Text style={styles.value}>Due {taskDateLabel(due) || 'unset'}</Text>
   </View>;
 }
 
