@@ -1,4 +1,7 @@
 import { firstStr } from '../common/parsers.ts';
+import { taskDateLabel } from '../projects/project-schedule.ts';
+
+const isoDateTime = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?\b/g;
 
 export function overdueStage(value: unknown): string {
   switch (value) {
@@ -21,4 +24,8 @@ export function overdueStage(value: unknown): string {
 export function taskAlertDate(row: Record<string, unknown>): string {
   const at = firstStr(row, ['at', 'createdAt', 'timestamp']);
   return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(at) ? at + 'Z' : at;
+}
+
+export function formatTaskAlertMessage(message: string): string {
+  return message.replace(isoDateTime, (value) => taskDateLabel(value));
 }

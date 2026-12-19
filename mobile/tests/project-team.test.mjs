@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { create as createAxios } from 'axios';
 import { resolveApiConfig } from '../src/config/env.ts';
 import { employeeChoiceScope, readProjectStaffing, readStaffingOptions, readTeamPage } from '../src/domain/projects/team-contract.ts';
+import { formatTaskAlertMessage } from '../src/domain/tasks/task-alerts.ts';
 import { workQueues } from '../src/domain/tasks/work-queues.ts';
 import { createApiClient } from '../src/services/api/client.ts';
 
@@ -380,6 +381,22 @@ test('alert feed identifies each escalation recipient and uses the server timest
   assert.deepEqual(alerts.map(({ stage }) => stage),
     ['Deadline passed', 'Day 1 · Team Lead', 'Day 2 · Reporting Manager', 'Day 2 · Project Manager', 'Day 3 · MD', 'Day 3 · Admin']);
   assert.equal(alerts[0].at, '2026-12-14T05:30:00Z');
+});
+
+test('alert messages show ISO deadlines in a readable local date and time format', () => {
+  const firstDeadline = '2026-12-19T09:24';
+  const secondDeadline = '2026-12-18T13:30:00Z';
+  const format = (value) => new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium', timeStyle: 'short', hour12: true,
+  }).format(new Date(value));
+
+  const result = formatTaskAlertMessage(
+    `Task A passed its deadline ${firstDeadline}. Task B passed its deadline ${secondDeadline}.`,
+  );
+
+  assert.equal(result, `Task A passed its deadline ${format(firstDeadline)}. Task B passed its deadline ${format(secondDeadline)}.`);
+  assert.doesNotMatch(result, /2026-\d{2}-\d{2}T/);
+  assert.equal(formatTaskAlertMessage('Task A is overdue.'), 'Task A is overdue.');
 });
 
 test('existing direct-report calls accept the backend employees envelope and cursor', async () => {
