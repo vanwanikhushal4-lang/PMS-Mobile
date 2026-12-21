@@ -27,14 +27,15 @@ export default function WorkLayout() {
   const pathname = usePathname();
   const projectSubpage = pathname.startsWith('/projects/');
   if (state.kind !== 'active') return null;
-  const { capabilities, role } = state.session.identity;
+  const { identity } = state.session;
+  const { capabilities, role } = identity;
   const canOpenWork = capabilities.includes(assignedByMe) || capabilities.includes(assignedToMe) || capabilities.includes(taskActivityRead)
     || canOpenSpecialist(capabilities) || canReadDirectReports(role, capabilities) || capabilities.includes('tasks.completion.review')
     || capabilities.includes(teamAccess.directory);
   const canOpenCommercial = canOpenSales(capabilities) || canOpenOrders(capabilities);
   const canOpenService = hasServiceTab(role);
   const canOpenMdHome = isManagingDirector(role);
-  const canOpenPmsReports = pmsReportScope(role, capabilities) !== null;
+  const canOpenPmsReports = pmsReportScope(identity) !== null;
   const workTabLabel = canOpenMdHome ? 'Team' : 'My work';
   if (hasNativeGlass()) {
     return <TabBarMode.Provider value={projectSubpage ? 'hidden' : 'native'}>

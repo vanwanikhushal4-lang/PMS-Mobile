@@ -56,7 +56,7 @@ export type PmsReportData = {
   scope: { kind: PmsReportScope; viewerUsername: string; companyCode: string } | null;
 };
 
-export type PmsReportViewer = Pick<Identity, 'username' | 'companyCode' | 'role' | 'capabilities'>;
+export type PmsReportViewer = Pick<Identity, 'username' | 'companyCode' | 'role' | 'designation' | 'capabilities'>;
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 

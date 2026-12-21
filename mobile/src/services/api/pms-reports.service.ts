@@ -14,7 +14,7 @@ export function createPmsReportsService(http: HttpClient) {
     query: Record<string, string | undefined>,
     signal?: AbortSignal,
   ): Promise<PmsReportData> {
-    const scope = pmsReportScope(viewer.role, viewer.capabilities);
+    const scope = pmsReportScope(viewer);
     if (!scope) throw new AuthError('forbidden');
     const { status, data } = await http.request(path, {
       method: 'GET',

@@ -1,6 +1,6 @@
 # PMS reports for the reporting hierarchy
 
-The mobile application exposes Reports to Admin, MD, Project Manager and Team Lead. The live server currently responds with HTTP 403 and `Admin role is required` for both Project Manager and Team Lead test accounts.
+The mobile application exposes Reports to Admin and to accounts with a recognized MD, Project Manager or Team Lead role or designation. On the 45 server, both report endpoints returned HTTP 403 and `Admin role is required` for the Project Manager and Team Lead test accounts.
 
 ## Backend changes requested
 
@@ -20,6 +20,8 @@ Both requests contain the signed-in account's Bearer token. Resolve the viewer's
 | Project Manager | Tasks assigned to the manager's reporting team, including the leads and employees below them |
 | Team Lead | Tasks assigned to employees reporting to that lead, including any nested reportees |
 | Other roles | Deny access unless explicitly authorized under the existing report permission policy, in which case constrain it to the viewer's reporting hierarchy |
+
+Resolve managed eligibility from both the current role and the current designation in the employee record. For example, an employee may have the legacy `Developer` role and the `Jr. Team Leader`, `Team Leader` or `Sr Team Leader` designation. Resolve the employee's reportees from their current assignments. Return the current `designation` in mobile login and `auth/me` so the app can reflect a promotion or removal on session refresh.
 
 Use stable employee IDs and the authoritative reporting relationships already used for the team directory. Apply the company and reportee predicates inside the database query for both the item list and every summary count. The viewer's own tasks, employees outside the viewer's reporting hierarchy and employees of another company must be excluded from managed reports. Include indirect reports when the hierarchy contains them. Unassigned tasks and unresolved reporting relationships must not expand access. A viewer with no reportees receives a successful empty report with zero totals. Handle cycles without broadening access.
 
@@ -46,6 +48,7 @@ Return HTTP 200 for authorized requests, including empty reports. Return 401 for
 ## Acceptance checks
 
 - Sign in as MD, Project Manager and Team Lead and call both endpoints. Verify each sees the correct reportees and scoped totals.
+- With the `Developer` role unchanged, add and remove the `Jr. Team Leader` designation. Verify `auth/me` reflects each change and both report endpoints enforce the resulting access.
 - Use two disjoint reporting trees and two companies. Verify neither the task rows nor the summary counts include employees outside the signed-in viewer's scope.
 - Verify managers see indirect reports and Team Leads see only their own reporting hierarchy. Verify a manager with zero reportees sees zero tasks.
 - Reassign an employee to another manager and repeat both calls. Verify the previous manager loses access and the new manager gains it.

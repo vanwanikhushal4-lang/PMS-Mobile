@@ -61,7 +61,7 @@ export default function PmsReportsScreen() {
   const { state } = useSession();
   if (state.kind !== 'active') return null;
   const viewer = state.session.identity;
-  const scope = pmsReportScope(viewer.role, viewer.capabilities);
+  const scope = pmsReportScope(viewer);
   if (!scope) return null;
   return <PmsReportsWorkspace key={`${state.grant.sessionToken}:${viewer.companyCode}:${viewer.username}:${scope}`} viewer={viewer} scope={scope} />;
 }
