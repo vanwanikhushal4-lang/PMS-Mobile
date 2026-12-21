@@ -17,6 +17,7 @@ export const ENDPOINTS = {
   pmsReports: {
     today: 'pms/reports/today',
     dateRange: 'pms/reports/date-range',
+    taskChart: 'pms/reports/task-chart',
   },
   notifications: 'notifications',
   directReports: 'users/me/direct-reports',

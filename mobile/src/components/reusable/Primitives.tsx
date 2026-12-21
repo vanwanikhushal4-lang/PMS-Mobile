@@ -41,10 +41,10 @@ export function useScrollToFocusedInput() {
   return useContext(ScrollToFocusedInput);
 }
 
-export function Screen({ children, keyboard = false, workspace = false, inModal = false, header, footer, contentKey, scrollRef: suppliedScrollRef, onRefresh, refreshing = false }: PropsWithChildren<{
+export function Screen({ children, keyboard = false, workspace = false, inModal = false, header, footer, contentKey, scrollRef: suppliedScrollRef, onRefresh, refreshing = false, scrollEnabled = true }: PropsWithChildren<{
   keyboard?: boolean; workspace?: boolean; scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
   inModal?: boolean; header?: ReactNode; footer?: ReactNode; contentKey?: string | number;
-  onRefresh?: RefreshHandler; refreshing?: boolean;
+  onRefresh?: RefreshHandler; refreshing?: boolean; scrollEnabled?: boolean;
 }>) {
   const color = usePalette();
   const styles = useStyles();
@@ -188,7 +188,7 @@ export function Screen({ children, keyboard = false, workspace = false, inModal 
               {header ? <View style={[frameStyle, styles.header]}>{header}</View> : null}
               <View style={[styles.safe, androidKeyboardInset > 0 && { paddingBottom: androidKeyboardInset }]}>
                 <ScrollToFocusedInput.Provider value={keyboard ? scrollFocusedIntoView : null}>
-                  <ScrollView ref={scrollRef}
+                  <ScrollView ref={scrollRef} scrollEnabled={scrollEnabled}
                     contentContainerStyle={[frameStyle, styles.content, !!header && styles.withHeader, keyboardVisible && styles.keyboardContent, tabClearance]}
                     keyboardShouldPersistTaps="handled"
                     keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}

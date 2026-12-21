@@ -21,10 +21,12 @@ import { WorkspaceHeading } from '../../components/reusable/Brand';
 import { Action, DetailRecord, Screen, useTypography } from '../../components/reusable/Primitives';
 import { WorkspaceTabs } from '../../components/reusable/Workspace';
 import { TaskDatePicker } from '../../components/features/tasks/TaskSchedulePickers';
+import { TaskChart } from '../../components/features/reports/TaskChart';
 
 type StatusFilter = 'all' | 'pending' | 'completed' | 'overdue' | 'onHold';
 
 const modeTabs = ['Today', 'Date range'] as const;
+const adminTabs = [...modeTabs, 'Task Chart'] as const;
 const pageSize = 30;
 const numberFormat = new Intl.NumberFormat();
 
@@ -70,6 +72,7 @@ function PmsReportsWorkspace({ viewer, scope }: { viewer: PmsReportViewer; scope
   const styles = useStyles();
   const type = useTypography();
   const [modeIndex, setModeIndex] = useState(0);
+  const chartActive = scope === 'company' && modeIndex === 2;
   const reportType: PmsReportType = modeIndex === 0 ? 'today' : 'date-range';
   const [draftFrom, setDraftFrom] = useState(() => monthStartIso());
   const [draftTo, setDraftTo] = useState(() => localIsoDate());
@@ -90,7 +93,7 @@ function PmsReportsWorkspace({ viewer, scope }: { viewer: PmsReportViewer; scope
       : apiClient.pmsDateRangeReport(grant, viewer, { from: appliedRange.from, to: appliedRange.to, dateBy: 'assignDate' }, signal);
   }, [appliedRange.from, appliedRange.to, reportType, viewer]);
 
-  const { result, lastReady, reload } = useProtectedRead(read);
+  const { result, lastReady, reload } = useProtectedRead(read, 0, !chartActive);
   const report = result.kind === 'ready'
     ? result.data
     : scope === 'company' && result.kind === 'loading' && lastReady?.reportType === reportType ? lastReady : null;
@@ -140,9 +143,7 @@ function PmsReportsWorkspace({ viewer, scope }: { viewer: PmsReportViewer; scope
     ]
     : [];
 
-  return <Screen workspace keyboard contentKey={reportType} header={<WorkspaceHeading title="Reports" />}>
-    <View style={styles.content}>
-      <WorkspaceTabs labels={modeTabs} index={modeIndex} onSelect={(index) => {
+  const tabs = <WorkspaceTabs labels={scope === 'company' ? adminTabs : modeTabs} index={modeIndex} onSelect={(index) => {
         if (index === modeIndex) return;
         Keyboard.dismiss();
         setModeIndex(index);
@@ -150,7 +151,15 @@ function PmsReportsWorkspace({ viewer, scope }: { viewer: PmsReportViewer; scope
         setStatusFilter('all');
         setPage(0);
         setExpandedId(null);
-      }} />
+  }} />;
+
+  if (chartActive) return <Screen workspace scrollEnabled={false} contentKey="task-chart" header={<WorkspaceHeading title="Reports" />}>
+    <View style={[styles.content, styles.chart]}>{tabs}<TaskChart viewer={viewer} /></View>
+  </Screen>;
+
+  return <Screen workspace keyboard contentKey={reportType} header={<WorkspaceHeading title="Reports" />}>
+    <View style={styles.content}>
+      {tabs}
       {scope === 'managed' ? <Phase><Text style={type.caption}>Tasks assigned to people in your reporting hierarchy</Text></Phase> : null}
 
       {reportType === 'date-range' ? <Phase shift={10}>
@@ -307,6 +316,7 @@ function PmsReportsWorkspace({ viewer, scope }: { viewer: PmsReportViewer; scope
 
 const useStyles = createThemedStyles((color) => ({
   content: { gap: 16, marginTop: 12 },
+  chart: { flex: 1, gap: 10 },
   rangePanel: { gap: 12, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: color.edge, backgroundColor: color.panel },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   statusBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
