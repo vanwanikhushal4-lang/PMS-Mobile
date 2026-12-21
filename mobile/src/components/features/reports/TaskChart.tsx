@@ -14,7 +14,7 @@ import { useTypography } from '../../reusable/Primitives';
 import { TaskChartCamera } from './TaskChartCamera';
 
 const statusLabels: Record<ChartStatus, string> = {
-  completed: 'Completed', inProgress: 'In progress', delayed: 'Delayed', other: 'Other',
+  completed: 'Completed', inProgress: 'Open / in progress', delayed: 'Delayed', other: 'Other',
 };
 const statusColors: Record<ChartStatus, string> = {
   completed: '#25A865', inProgress: '#D39916', delayed: '#E05058', other: '#7E8A9C',

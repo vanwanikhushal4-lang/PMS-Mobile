@@ -159,11 +159,13 @@ export function fitChart(scene: Size, viewport: Size): Camera {
 }
 
 export function zoomChart(camera: Camera, scale: number, origin: Point, target: Point = origin): Camera {
+  'worklet';
   const ratio = scale / camera.scale;
   return { scale, x: target.x - (origin.x - camera.x) * ratio, y: target.y - (origin.y - camera.y) * ratio };
 }
 
 export function clampChart(camera: Camera, scene: Size, viewport: Size): Camera {
+  'worklet';
   function limit(position: number, extent: number, span: number) {
     const overscan = Math.min(72, span / 3);
     const center = (span - extent) / 2;
