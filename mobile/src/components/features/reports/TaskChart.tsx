@@ -124,7 +124,7 @@ function ChartBranch({ node, depth, onSelect }: { node: ChartNode; depth: number
     return { ...layout, connectors };
   }, [node, depth]);
   return <Animated.View style={[styles.branch, arrival]}>
-    <TaskChartCamera scene={layout.extent}>
+    <TaskChartCamera scene={layout.extent} initialFit={node.key === 'company' && depth > 1}>
       <Svg width={layout.extent.width} height={layout.extent.height} style={styles.links} pointerEvents="none" aria-hidden>
         <Defs><Pattern id="chart-grid" width={18} height={18} patternUnits="userSpaceOnUse">
           <Circle cx={2} cy={2} r={1} fill={color.edge} />

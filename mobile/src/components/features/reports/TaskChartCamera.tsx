@@ -9,7 +9,7 @@ import { createThemedStyles } from '../../../theme/theme';
 const maxScale = 2.8;
 const spring = { damping: 28, stiffness: 215, mass: 0.8, overshootClamping: true };
 
-export function TaskChartCamera({ scene: { width: sceneWidth, height: sceneHeight }, children }: PropsWithChildren<{ scene: Size }>) {
+export function TaskChartCamera({ scene: { width: sceneWidth, height: sceneHeight }, initialFit = false, children }: PropsWithChildren<{ scene: Size; initialFit?: boolean }>) {
   const styles = useStyles();
   const reduced = useReducedMotion();
   const [viewport, setViewport] = useState<Size>({ width: 0, height: 0 });
@@ -57,7 +57,7 @@ export function TaskChartCamera({ scene: { width: sceneWidth, height: sceneHeigh
 
   useEffect(() => {
     if (viewport.width <= 0 || viewport.height <= 0) return;
-    const startScale = Math.max(0.63, fit.scale);
+    const startScale = initialFit ? fit.scale : Math.max(0.63, fit.scale);
     const next = clampChart(zoomChart(fit, startScale, { x: viewport.width / 2, y: viewport.height / 2 }), scene, viewport);
     x.set(next.x);
     y.set(next.y);
@@ -67,7 +67,7 @@ export function TaskChartCamera({ scene: { width: sceneWidth, height: sceneHeigh
       cancelAnimation(y);
       cancelAnimation(scale);
     };
-  }, [fit, scene, viewport, x, y, scale]);
+  }, [fit, initialFit, scene, viewport, x, y, scale]);
 
   const pan = usePanGesture({
     minDistance: 4,
@@ -177,13 +177,13 @@ const useStyles = createThemedStyles((color) => ({
   stage: { flex: 1, overflow: 'hidden', backgroundColor: color.base },
   detector: { flex: 1, overflow: 'hidden' },
   scene: { position: 'absolute', top: 0, left: 0, transformOrigin: 'top left' },
-  controls: { justifyContent: 'space-between', paddingHorizontal: 9,
+  controls: { justifyContent: 'space-between', paddingHorizontal: 4,
     borderTopWidth: 1, borderTopColor: color.edge, backgroundColor: color.panel },
   hint: { fontSize: 12, color: color.subtle, marginTop: 8, textAlign: 'center' },
-  navigation: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center' },
-  buttonGroup: { flexDirection: 'row', flexGrow: 1, alignItems: 'center', justifyContent: 'space-evenly' },
-  zoom: { borderLeftWidth: 1, borderLeftColor: color.edge },
-  control: { flexGrow: 1, minWidth: 42, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  navigation: { flexDirection: 'row', alignItems: 'center' },
+  buttonGroup: { flexDirection: 'row', flex: 4, minWidth: 0, alignItems: 'center' },
+  zoom: { flex: 3, borderLeftWidth: 1, borderLeftColor: color.edge },
+  control: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   controlLabel: { color: color.blue, fontSize: 15, fontWeight: '600' },
   pressed: { backgroundColor: color.edge, borderRadius: 10 },
 }));
