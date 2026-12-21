@@ -204,6 +204,25 @@ test('backend hierarchy grants open the Projects tab and allow the MD to enter p
   }
 });
 
+test('project creation follows backend roles unless another role has the explicit permission', async () => {
+  for (const [role, expected] of [
+    ['Admin', true], ['MD', true], ['Head_Projects', true], ['Project Manager', true], ['Project_Manager', true],
+    ['User', false], ['Team Lead', false], ['Developer', false],
+  ]) {
+    const api = client(() => ({
+      data: { username: '42', companyCode: 'fixture', role, permissions: ['projects.read'] },
+    }));
+    const { identity } = await api.session(grant);
+    assert.equal(identity.capabilities.includes('projects.create'), expected, role);
+  }
+
+  const delegated = client(() => ({
+    data: { username: '42', companyCode: 'fixture', role: 'Developer', permissions: ['projects.create'] },
+  }));
+  const { identity } = await delegated.session(grant);
+  assert.ok(identity.capabilities.includes('projects.create'));
+});
+
 test('the shipped backend staffing contract uses numeric revisions and permits legacy projects without managers', async () => {
   const vacant = { projectManager: null, teamLead: null, revision: 1, canSetTeamLead: false, canAssignTasks: false };
   const saved = { ...vacant, projectManager: { id: 17, name: 'Manager', department: 'Marketing' },

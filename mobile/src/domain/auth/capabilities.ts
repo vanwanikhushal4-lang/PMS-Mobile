@@ -14,6 +14,11 @@ export function isAdminRole(role: string): boolean {
   return role.trim().toLowerCase() === 'admin';
 }
 
+function canCreateProjectByRole(role: string): boolean {
+  const normalizedRole = role.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return ['admin', 'md', 'head_projects', 'project_manager'].includes(normalizedRole);
+}
+
 export type PmsReportScope = 'company' | 'managed';
 
 export function pmsReportScope(role: string, capabilities: readonly string[] = []): PmsReportScope | null {
@@ -34,11 +39,12 @@ export function mapMobileCapabilities(role: string, permissions: readonly string
   const hasPms = normalizedPerms.size === 0 || hasPerm('home', 'pms', 'projects', 'tasks', 'dashboard', 'requirement_documents', 'kickoff');
   if (hasPms) {
     for (const cap of [
-      'projects.read', 'projects.create', 'projects.requirement-author', 'projects.understanding-author',
+      'projects.read', 'projects.requirement-author', 'projects.understanding-author',
       'projects.kickoff-register', 'projects.kickoff-schedule',
       'tasks.assigned-by-me', 'tasks.create', 'tasks.create-standalone', 'tasks.dates.request-revision',
     ]) caps.add(cap);
   }
+  if (canCreateProjectByRole(role) || hasPerm('projects.create')) caps.add('projects.create');
   if (normalizedRole === 'md' || normalizedRole === 'admin' || hasPerm('requirement_documents', 'md', 'admin')) {
     caps.add('projects.requirement-review');
     caps.add('projects.understanding-review');
