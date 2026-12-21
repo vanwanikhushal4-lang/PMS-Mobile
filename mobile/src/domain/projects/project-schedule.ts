@@ -29,6 +29,23 @@ export function taskDay(value: string) {
   return date.valueOf() / dayMs;
 }
 
+export function todayTaskDay(now = new Date()) {
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / dayMs;
+}
+
+export function isoTaskDay(day: number) {
+  return new Date(day * dayMs).toISOString().slice(0, 10);
+}
+
+export function validateAssignmentDates(start: string, due: string, now = new Date()) {
+  const first = taskDay(start);
+  const last = taskDay(due);
+  const today = todayTaskDay(now);
+  if (first === null || last === null || last < first) return 'order' as const;
+  if (first < today || last < today) return 'past' as const;
+  return 'valid' as const;
+}
+
 export function taskSchedule(tasks: readonly AssignedTask[]) {
   const rows = [];
   const unscheduled = [];

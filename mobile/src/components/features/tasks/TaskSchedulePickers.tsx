@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { I18nManager, Keyboard, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { clockLabel, scheduleLabel, taskDay, type PickerTime } from '../../../domain/projects/project-schedule';
+import { clockLabel, scheduleLabel, taskDay, todayTaskDay, type PickerTime } from '../../../domain/projects/project-schedule';
 import { createThemedStyles, usePalette } from '../../../theme/theme';
 import { Phase, TextAction } from '../../reusable/Access';
 import { Action, Icon, useTypography } from '../../reusable/Primitives';
@@ -17,13 +17,13 @@ const narrowWeekday = new Intl.DateTimeFormat(undefined, { weekday: 'narrow', ti
 const hours = Array.from({ length: 12 }, (_, index) => index + 1);
 const minutes = Array.from({ length: 60 }, (_, index) => index);
 
-export function TaskDatePicker({ value, near, onSelect, ...field }: PickerFieldProps & {
-  value: string; near?: string; onSelect: (value: string) => void;
+export function TaskDatePicker({ value, near, min, onSelect, ...field }: PickerFieldProps & {
+  value: string; near?: string; min?: string; onSelect: (value: string) => void;
 }) {
   const day = taskDay(value);
   return <>
     <PickerButton {...field} value={day === null ? 'Choose a date' : scheduleLabel(day, true)} />
-    {field.expanded ? <Calendar value={value} near={near} testID={field.testID} onSelect={onSelect} /> : null}
+    {field.expanded ? <Calendar value={value} near={near} min={min} testID={field.testID} onSelect={onSelect} /> : null}
   </>;
 }
 
@@ -53,18 +53,20 @@ function PickerButton({ label, testID, expanded, disabled, toggle, value }: Pick
   </View>;
 }
 
-function Calendar({ value, near, testID, onSelect }: {
-  value: string; near?: string; testID: string; onSelect: (value: string) => void;
+function Calendar({ value, near, min, testID, onSelect }: {
+  value: string; near?: string; min?: string; testID: string; onSelect: (value: string) => void;
 }) {
   const styles = useStyles();
   const type = useTypography();
   const color = usePalette();
   const { width, fontScale } = useWindowDimensions();
   const selected = taskDay(value);
+  const today = todayTaskDay();
+  const minDay = min ? taskDay(min) : null;
   const [month, setMonth] = useState(() => {
-    const today = new Date();
     const reference = selected ?? taskDay(near ?? '');
-    const date = reference === null ? new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) : new Date(reference * dayMs);
+    const initialDay = minDay !== null && reference !== null && reference < minDay ? minDay : reference;
+    const date = initialDay === null ? new Date(today * dayMs) : new Date(initialDay * dayMs);
     return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
   });
   const first = new Date(month);
@@ -73,16 +75,21 @@ function Calendar({ value, near, testID, onSelect }: {
   const offset = first.getUTCDay();
   const length = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
   const rows = Math.ceil((offset + length) / 7);
+  const minDate = minDay === null ? null : new Date(minDay * dayMs);
+  const atMinMonth = minDate !== null
+    && (year < minDate.getUTCFullYear() || (year === minDate.getUTCFullYear() && monthIndex <= minDate.getUTCMonth()));
   const weekdayFormat = width < 390 || fontScale > 1.25 ? narrowWeekday : shortWeekday;
   function move(delta: number) {
+    if (delta < 0 && atMinMonth) return;
     const next = new Date(Date.UTC(year, monthIndex + delta, 1));
     if (next.getUTCFullYear() >= 1000 && next.getUTCFullYear() <= 9999) setMonth(next.valueOf());
   }
   return <Phase shift={10}><View style={styles.panel}>
     <View style={styles.monthBar}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Previous month" testID={testID + '-previous-month'}
-        onPress={() => move(-1)} style={({ pressed }) => [styles.monthButton, pressed && styles.pressed]}>
-        <Icon name={I18nManager.isRTL ? 'arrow' : 'back'} tint={color.blue} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Previous month" accessibilityState={{ disabled: atMinMonth }}
+        disabled={atMinMonth} testID={testID + '-previous-month'} onPress={() => move(-1)}
+        style={({ pressed }) => [styles.monthButton, atMinMonth && styles.disabledNav, pressed && !atMinMonth && styles.pressed]}>
+        <Icon name={I18nManager.isRTL ? 'arrow' : 'back'} tint={atMinMonth ? color.subtle : color.blue} />
       </Pressable>
       <Text style={[styles.label, styles.month]} accessibilityLiveRegion="polite">{monthLabel.format(first)}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Next month" testID={testID + '-next-month'}
@@ -104,12 +111,26 @@ function Calendar({ value, near, testID, onSelect }: {
             const date = week * 7 + column - offset + 1;
             if (date < 1 || date > length) return <View key={column} style={styles.day} />;
             const instant = Date.UTC(year, monthIndex, date);
+            const dayNumber = instant / dayMs;
             const iso = new Date(instant).toISOString().slice(0, 10);
-            const active = instant / dayMs === selected;
-            return <Pressable key={column} accessibilityRole="button" accessibilityLabel={longDate.format(instant)}
-              accessibilityState={{ selected: active }} testID={testID + '-' + iso} onPress={() => onSelect(iso)}
-              style={({ pressed }) => [styles.day, active && styles.chosen, pressed && styles.pressed]}>
-              <Text maxFontSizeMultiplier={1.6} style={active ? styles.selectedText : type.body}>{date}</Text>
+            const active = dayNumber === selected;
+            const isToday = dayNumber === today;
+            const disabled = minDay !== null && dayNumber < minDay;
+            return <Pressable key={column} accessibilityRole="button"
+              accessibilityLabel={`${longDate.format(instant)}${isToday ? ', Today' : ''}`}
+              accessibilityState={{ selected: active, disabled }} disabled={disabled}
+              testID={testID + '-' + iso} onPress={disabled ? undefined : () => onSelect(iso)}
+              style={({ pressed }) => [
+                styles.day,
+                isToday && styles.today,
+                active && styles.chosen,
+                disabled && styles.disabledDay,
+                pressed && !disabled && styles.pressed,
+              ]}>
+              <Text maxFontSizeMultiplier={1.6}
+                style={disabled ? styles.disabledText : active || isToday ? styles.selectedText : type.body}>
+                {date}
+              </Text>
             </Pressable>;
           })}
         </View>)}
@@ -187,7 +208,11 @@ const useStyles = createThemedStyles((color) => ({
   monthBar: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   month: { flex: 1, textAlign: 'center' },
   monthButton: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 22 },
+  disabledNav: { opacity: 0.35 },
   day: { flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 8 },
+  today: { borderWidth: 1.5, borderColor: color.blue },
+  disabledDay: { opacity: 0.35 },
+  disabledText: { color: color.subtle, fontSize: 16 },
   time: { fontSize: 24, fontWeight: '600', fontVariant: ['tabular-nums'], color: color.text, textAlign: 'center' },
   columns: { flexDirection: 'row', gap: 8 },
   column: { flex: 1, alignItems: 'stretch', gap: 6 },

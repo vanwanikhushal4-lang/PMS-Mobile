@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clock24, clockLabel, scheduleLabel, taskDateLabel, taskDay, taskDeadline, taskDueLabel, taskSchedule } from '../src/domain/projects/project-schedule.ts';
+import { clock24, clockLabel, isoTaskDay, scheduleLabel, taskDateLabel, taskDay, taskDeadline, taskDueLabel, taskSchedule, todayTaskDay, validateAssignmentDates } from '../src/domain/projects/project-schedule.ts';
 
 test('the timeline sorts legacy and ISO dates while keeping partial ranges visible', () => {
   const tasks = [
@@ -53,4 +53,17 @@ test('task date labels format timestamps and preserve date-only days without dis
   assert.equal(taskDateLabel('14.12.2026'), expectedDay);
   assert.equal(taskDateLabel('NA'), '');
   assert.equal(taskDateLabel(''), '');
+});
+
+test('task assignment date validation allows today and upcoming dates and rejects past or reversed dates', () => {
+  const now = new Date(2026, 11, 21, 16, 30);
+  const today = isoTaskDay(todayTaskDay(now));
+  assert.equal(today, '2026-12-21');
+  assert.equal(validateAssignmentDates('2026-12-21', '2026-12-21', now), 'valid');
+  assert.equal(validateAssignmentDates('2026-12-21', '2026-12-25', now), 'valid');
+  assert.equal(validateAssignmentDates('2026-12-22', '2026-12-25', now), 'valid');
+  assert.equal(validateAssignmentDates('2026-12-20', '2026-12-25', now), 'past');
+  assert.equal(validateAssignmentDates('2026-12-20', '2026-12-20', now), 'past');
+  assert.equal(validateAssignmentDates('2026-12-25', '2026-12-22', now), 'order');
+  assert.equal(validateAssignmentDates('', '2026-12-22', now), 'order');
 });

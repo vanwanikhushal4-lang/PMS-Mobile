@@ -5,7 +5,7 @@ import type { Grant } from '../../../domain/auth/auth.contract';
 import { isManagingDirector } from '../../../domain/auth/capabilities';
 import { submissionKey } from '../../../domain/common/parsers';
 import { apiClient as authClient } from '../../../services/api/client';
-import { clock24, taskDay, taskDeadline, type PickerTime } from '../../../domain/projects/project-schedule';
+import { clock24, isoTaskDay, taskDay, taskDeadline, todayTaskDay, validateAssignmentDates, type PickerTime } from '../../../domain/projects/project-schedule';
 import { employeeChoiceScope } from '../../../domain/projects/team-contract';
 import { useProtectedRead } from '../../../state/useProtectedRead';
 import { useSession } from '../../../state/session';
@@ -47,6 +47,7 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
   const create = target.kind !== 'reassign';
   const main = target.kind === 'main' ? target.classification : null;
   const scope = target.kind === 'standalone' ? target.scope : null;
+  const standalone = target.kind === 'standalone';
   const id = target.kind === 'standalone' ? 0 : target.id;
   const { state, expire } = useSession();
   const projectId = target.kind === 'reassign' ? target.projectId : scope ? undefined : id;
@@ -87,25 +88,42 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
     setError('');
   }
 
+  const dueDay = taskDay(draft.due);
+  const startDay = taskDay(draft.start);
+  const todayDay = todayTaskDay();
+  const minStartDate = isoTaskDay(todayDay);
+  const minEndDate = startDay !== null && startDay > todayDay ? draft.start : minStartDate;
+
   async function submit() {
     if (!authClient || state.kind !== 'active' || !choices || !selection || pending.current || picker) return;
     const fields = { module: draft.module.trim(), description: draft.description.trim(), start: draft.start.trim(), due: draft.due.trim(),
       candidate: selection.person.key };
-    const dueDay = taskDay(fields.due);
     const dueAt = target.kind === 'project' && dueDay !== null && dueTime ? taskDeadline(dueDay, clock24(dueTime)) : null;
     const daywise = { ...fields, priority: priorities[draft.priority], weight: draft.weight.trim(), ...(dueAt ? { dueAt } : {}) };
     if (create) {
-      const first = taskDay(fields.start), last = taskDay(fields.due);
-      if (!fields.module || !fields.description || first === null || last === null || last < first) {
-        setError('Choose a start and due date in schedule order.');
+      if (!fields.module) {
+        setError('Enter the module name.');
+        return;
+      }
+      if (!main && (!/^\d{1,3}(?:\.\d{1,2})?$/.test(daywise.weight) || Number(daywise.weight) > 100)) {
+        setError(standalone ? 'Enter a weightage from 0 to 100%.' : 'Enter a weight from 0 to 100%.');
+        return;
+      }
+      const dateValidation = validateAssignmentDates(fields.start, fields.due);
+      if (dateValidation === 'order') {
+        setError(standalone ? 'Choose a start and end date in schedule order.' : 'Choose a start and due date in schedule order.');
+        return;
+      }
+      if (dateValidation === 'past') {
+        setError(standalone ? 'Start and end dates must be today or an upcoming date.' : 'Start and due dates must be today or an upcoming date.');
         return;
       }
       if (target.kind === 'project' && !dueAt) {
         setError(dueTime ? 'This time is unavailable on the selected date. Choose another time.' : 'Choose a due time.');
         return;
       }
-      if (!main && (!/^\d{1,3}(?:\.\d{1,2})?$/.test(daywise.weight) || Number(daywise.weight) > 100)) {
-        setError('Enter a weight from 0 to 100%.');
+      if (!fields.description) {
+        setError('Enter the task description.');
         return;
       }
       if (target.kind === 'project' && target.stage) { Keyboard.dismiss(); target.stage({ draft: daywise, person: selection.person.name }); return; }
@@ -151,9 +169,11 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
 
   return <View style={styles.content}>
     <View style={styles.navigation}>
-      {create && step > 0 ? <TextAction icon="back" label={step === 2 ? 'Back to details' : 'Back to assignee'} disabled={busy} onPress={() => {
-        Keyboard.dismiss(); setPicker(null); setError(''); setStep(step - 1);
-      }} /> : null}
+      {create && step > 0 ? <TextAction icon="back"
+        label={step === 2 ? 'Back to details' : standalone ? 'Back to module & assignee' : 'Back to assignee'}
+        disabled={busy} onPress={() => {
+          Keyboard.dismiss(); setPicker(null); setError(''); setStep(step - 1);
+        }} /> : null}
       <TextAction icon={cancelLabel.startsWith('Back') ? 'back' : 'close'} label={cancelLabel} disabled={busy} onPress={cancel} />
     </View>
     {create ? <AccessRail labels={progress?.labels ?? steps} index={step + (progress?.offset ?? 0)} /> : null}
@@ -162,15 +182,32 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
       <View style={styles.selected}>
         <Icon name="profile" size={20} tint={color.blue} />
         <View style={styles.copy}>
-          <Text style={type.caption}>Assignee</Text>
+          {standalone ? <Text style={type.caption}>Module name · {draft.module.trim()}</Text> : null}
+          <Text style={type.caption}>{standalone ? 'Assign task to' : 'Assignee'}</Text>
           <Text style={styles.name}>{selection.person.name}</Text>
           {selection.person.lead ? <Text style={type.caption}>Team lead · {selection.person.lead}</Text> : null}
         </View>
         <TextAction label="Change" disabled={busy} onPress={() => { setStep(0); setPicker(null); setError(''); }} />
       </View>
       {create ? <View style={styles.fields}>
-        {step === 1 ? <>
-          <Field label="Task title" value={draft.module} maxLength={120} editable={!busy}
+        {standalone ? <>
+          <Field label="Weightage (%)" placeholder="0–100" value={draft.weight} maxLength={6} editable={!busy}
+            keyboardType="decimal-pad" testID="assignment-weight" onChangeText={(weight) => setDraft({ ...draft, weight })} />
+          <TaskDatePicker label="Start date" value={draft.start} min={minStartDate} testID="assignment-start" disabled={busy}
+            expanded={picker === 'start'} toggle={() => setPicker(picker === 'start' ? null : 'start')}
+            onSelect={(start) => { setDraft({ ...draft, start }); setPicker(null); setError(''); }} />
+          <TaskDatePicker label="End date" value={draft.due} near={draft.start} min={minEndDate} testID="assignment-due" disabled={busy}
+            expanded={picker === 'due'} toggle={() => setPicker(picker === 'due' ? null : 'due')}
+            onSelect={(due) => { setDraft({ ...draft, due }); setPicker(null); setError(''); }} />
+          <Text style={styles.label}>Priority type</Text>
+          <WorkspaceTabs labels={priorities} index={draft.priority} onSelect={(priority) => {
+            if (!busy) setDraft({ ...draft, priority });
+          }} />
+          <Field label="Description" placeholder="Enter description" value={draft.description} maxLength={255} editable={!busy}
+            autoCapitalize="sentences" multiline style={styles.description} testID="assignment-description"
+            onChangeText={(description) => setDraft({ ...draft, description })} />
+        </> : step === 1 ? <>
+          <Field label="Module name" placeholder="Enter your module name" value={draft.module} maxLength={120} editable={!busy}
             autoCapitalize="sentences" testID="assignment-title" onChangeText={(module) => setDraft({ ...draft, module })} />
           <Field label="Description" value={draft.description} maxLength={255} editable={!busy}
             autoCapitalize="sentences" multiline style={styles.description} testID="assignment-description"
@@ -181,10 +218,10 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
             if (!busy) setDraft({ ...draft, priority });
           }} /></>}
         </> : <>
-          <TaskDatePicker label="Start date" value={draft.start} testID="assignment-start" disabled={busy}
+          <TaskDatePicker label="Start date" value={draft.start} min={minStartDate} testID="assignment-start" disabled={busy}
             expanded={picker === 'start'} toggle={() => setPicker(picker === 'start' ? null : 'start')}
             onSelect={(start) => { setDraft({ ...draft, start }); setPicker(null); setError(''); }} />
-          <TaskDatePicker label="Due date" value={draft.due} near={draft.start} testID="assignment-due" disabled={busy}
+          <TaskDatePicker label="Due date" value={draft.due} near={draft.start} min={minEndDate} testID="assignment-due" disabled={busy}
             expanded={picker === 'due'} toggle={() => setPicker(picker === 'due' ? null : 'due')}
             onSelect={(due) => { setDraft({ ...draft, due }); setPicker(null); setError(''); }} />
           {target.kind === 'project' ? <TaskTimePicker label={`Due time · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`}
@@ -195,14 +232,22 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
             keyboardType="decimal-pad" testID="assignment-weight" onChangeText={(weight) => setDraft({ ...draft, weight })} /> : null}
         </>}
       </View> : <Text style={type.body}>Assign task T-{id} to {selection.person.name}?</Text>}
-      {create && step === 1 ? <Action label="Continue to schedule" testID="assignment-schedule" onPress={() => {
+      {create && !standalone && step === 1 ? <Action label="Continue to schedule" testID="assignment-schedule" onPress={() => {
         Keyboard.dismiss();
-        if (!draft.module.trim() || !draft.description.trim()) setError('Enter the task title and description.');
+        if (!draft.module.trim() || !draft.description.trim()) setError('Enter the module name and description.');
         else { setError(''); setStep(2); }
       }} /> : picker ? null : <Action label={busy ? 'Saving…' : main ? 'Create main task' : target.kind === 'project' ? (target.stage ? 'Add task to batch' : 'Assign task') : create ? 'Create task'
         : target.kind === 'reassign' && target.stage ? 'Add to batch' : 'Confirm reassignment'} icon="check"
         onPress={() => void submit()} busy={busy} testID="assignment-submit" />}
     </Phase> : <Phase shift={-8}>
+      {standalone ? <>
+        <Field label="Module name" placeholder="Enter your module name" value={draft.module} maxLength={120} editable={!busy}
+          autoCapitalize="sentences" testID="assignment-title" onChangeText={(module) => {
+            setDraft({ ...draft, module });
+            if (error) setError('');
+          }} />
+        <Text style={styles.label}>Assign task to</Text>
+      </> : null}
       <SearchField label="Search eligible assignees" placeholder="Name" value={query} onChange={setQuery}
         onSubmit={() => search(query)} onClear={query || term ? () => { setQuery(''); search(''); } : undefined} testID="assignment-search" />
       {result.kind === 'loading' ? <Text style={type.caption} accessibilityLiveRegion="polite">Loading eligible assignees…</Text> : null}
@@ -226,7 +271,15 @@ export function TaskAssignmentForm({ target, onDone, cancel, cancelLabel = 'Canc
         </View> : <Text style={type.body}>{term ? 'No eligible assignees match your search.' : 'SCM has no eligible assignees for this work.'}</Text>}
         <CatalogPageActions pages={pages} next={result.data.next} more={result.data.hasMore}
           searchHint="Search by name to see more people." onChange={() => setSelection(null)} />
-        {selection ? <Action label={create ? 'Continue' : 'Review reassignment'} onPress={() => { setError(''); setStep(1); }} testID="assignment-continue" /> : null}
+        {selection ? <Action label={standalone ? 'Continue to schedule & details' : create ? 'Continue' : 'Review reassignment'} onPress={() => {
+          Keyboard.dismiss();
+          if (standalone && !draft.module.trim()) {
+            setError('Enter the module name.');
+            return;
+          }
+          setError('');
+          setStep(1);
+        }} testID="assignment-continue" /> : null}
       </> : null}
     </Phase>}
   </View>;
