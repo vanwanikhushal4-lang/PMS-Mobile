@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
 import type { Grant } from '../../domain/auth/auth.contract';
-import { isAdminRole } from '../../domain/auth/capabilities';
+import { pmsReportScope, type PmsReportScope } from '../../domain/auth/capabilities';
 import { AuthError } from '../../domain/errors';
 import {
   isReportItemCompleted,
@@ -10,6 +10,7 @@ import {
   pmsReportDateProblem,
   type PmsReportItem,
   type PmsReportType,
+  type PmsReportViewer,
 } from '../../domain/reports/pms-reports-contract';
 import { apiClient } from '../../services/api/client';
 import { useSession } from '../../state/session';
@@ -59,13 +60,13 @@ function matchesStatus(item: PmsReportItem, filter: StatusFilter, today: string)
 export default function PmsReportsScreen() {
   const { state } = useSession();
   if (state.kind !== 'active') return null;
-  const allowed = isAdminRole(state.session.identity.role)
-    || state.session.identity.capabilities.includes('pms.reports.read');
-  if (!allowed) return null;
-  return <PmsReportsWorkspace key={state.grant.sessionToken} />;
+  const viewer = state.session.identity;
+  const scope = pmsReportScope(viewer.role, viewer.capabilities);
+  if (!scope) return null;
+  return <PmsReportsWorkspace key={`${state.grant.sessionToken}:${viewer.companyCode}:${viewer.username}:${scope}`} viewer={viewer} scope={scope} />;
 }
 
-function PmsReportsWorkspace() {
+function PmsReportsWorkspace({ viewer, scope }: { viewer: PmsReportViewer; scope: PmsReportScope }) {
   const styles = useStyles();
   const type = useTypography();
   const [modeIndex, setModeIndex] = useState(0);
@@ -85,14 +86,14 @@ function PmsReportsWorkspace() {
   const read = useCallback((grant: Grant, signal: AbortSignal) => {
     if (!apiClient) return Promise.reject(new AuthError('unavailable'));
     return reportType === 'today'
-      ? apiClient.pmsTodayReport(grant, 'assignDate', signal)
-      : apiClient.pmsDateRangeReport(grant, { from: appliedRange.from, to: appliedRange.to, dateBy: 'assignDate' }, signal);
-  }, [appliedRange.from, appliedRange.to, reportType]);
+      ? apiClient.pmsTodayReport(grant, viewer, 'assignDate', signal)
+      : apiClient.pmsDateRangeReport(grant, viewer, { from: appliedRange.from, to: appliedRange.to, dateBy: 'assignDate' }, signal);
+  }, [appliedRange.from, appliedRange.to, reportType, viewer]);
 
   const { result, lastReady, reload } = useProtectedRead(read);
   const report = result.kind === 'ready'
     ? result.data
-    : result.kind === 'loading' && lastReady?.reportType === reportType ? lastReady : null;
+    : scope === 'company' && result.kind === 'loading' && lastReady?.reportType === reportType ? lastReady : null;
 
   const today = localIsoDate();
   const filteredItems = useMemo(() => {
@@ -150,6 +151,7 @@ function PmsReportsWorkspace() {
         setPage(0);
         setExpandedId(null);
       }} />
+      {scope === 'managed' ? <Phase><Text style={type.caption}>Tasks assigned to people in your reporting hierarchy</Text></Phase> : null}
 
       {reportType === 'date-range' ? <Phase shift={10}>
         <View style={styles.rangePanel}>
@@ -195,7 +197,7 @@ function PmsReportsWorkspace() {
 
       {result.kind === 'error' ? <>
         <FormMessage message={result.code === 'forbidden'
-          ? 'Your account does not have access to PMS reports.'
+          ? scope === 'managed' ? 'Team reports are currently unavailable for your account.' : 'Your account does not have access to PMS reports.'
           : result.code === 'not-found'
             ? 'The PMS reports endpoint is unavailable on this server.'
             : 'Couldn’t load PMS report.'} />
