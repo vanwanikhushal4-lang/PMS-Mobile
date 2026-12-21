@@ -11,7 +11,7 @@ import { assignedByMe, assignedToMe } from '../../domain/tasks/work-queues';
 import { teamAccess } from '../../domain/projects/team-contract';
 import { canReadDirectReports } from '../../domain/tasks/tasks-contract';
 import { hasServiceTab } from '../../domain/helpdesk/workspace-contract';
-import { isAdminRole } from '../../domain/auth/capabilities';
+import { pmsReportScope } from '../../domain/auth/capabilities';
 import { isManagingDirector } from '../../domain/projects/md-home';
 import { hasNativeGlass, TabBarMode } from '../../components/reusable/Glass';
 import { Icon } from '../../components/reusable/Primitives';
@@ -34,7 +34,7 @@ export default function WorkLayout() {
   const canOpenCommercial = canOpenSales(capabilities) || canOpenOrders(capabilities);
   const canOpenService = hasServiceTab(role);
   const canOpenMdHome = isManagingDirector(role);
-  const canOpenPmsReports = isAdminRole(role) || capabilities.includes('pms.reports.read');
+  const canOpenPmsReports = pmsReportScope(role, capabilities) !== null;
   const workTabLabel = canOpenMdHome ? 'Team' : 'My work';
   if (hasNativeGlass()) {
     return <TabBarMode.Provider value={projectSubpage ? 'hidden' : 'native'}>

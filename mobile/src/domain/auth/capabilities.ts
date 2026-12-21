@@ -14,6 +14,16 @@ export function isAdminRole(role: string): boolean {
   return role.trim().toLowerCase() === 'admin';
 }
 
+export type PmsReportScope = 'company' | 'managed';
+
+export function pmsReportScope(role: string, capabilities: readonly string[] = []): PmsReportScope | null {
+  if (isAdminRole(role)) return 'company';
+  const normalizedRole = role.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+  if (['md', 'managing director', 'project manager', 'team lead', 'team leader'].includes(normalizedRole)
+    || capabilities.includes('pms.reports.read')) return 'managed';
+  return null;
+}
+
 export function mapMobileCapabilities(role: string, permissions: readonly string[]): string[] {
   const caps = new Set<string>(permissions.filter((entry) => capabilityPattern.test(entry)));
   const normalizedRole = role.trim().toLowerCase();

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { create as createAxios } from 'axios';
 import { resolveApiConfig } from '../src/config/env.ts';
-import { decodeMobileIdentity, isAdminRole } from '../src/domain/auth/capabilities.ts';
+import { decodeMobileIdentity, isAdminRole, pmsReportScope } from '../src/domain/auth/capabilities.ts';
 import { decodePmsReport, isReportItemOverdue, pmsReportDateProblem } from '../src/domain/reports/pms-reports-contract.ts';
 import { createApiClient } from '../src/services/api/client.ts';
 
-test('isAdminRole and decodeMobileIdentity grant pms.reports.read only for Admin accounts', () => {
+test('Reports are available to Admin and managed reporting roles, with existing explicit permissions respected', () => {
   assert.equal(isAdminRole('Admin'), true);
   assert.equal(isAdminRole('ADMIN'), true);
   assert.equal(isAdminRole('Developer'), false);
@@ -17,6 +17,14 @@ test('isAdminRole and decodeMobileIdentity grant pms.reports.read only for Admin
 
   const dev = decodeMobileIdentity({ username: 'dev1', companyCode: 'vspl', role: 'Developer', permissions: ['Home', 'PMS'] });
   assert.equal(dev.capabilities.includes('pms.reports.read'), false);
+  assert.equal(pmsReportScope(admin.role, admin.capabilities), 'company');
+  for (const role of ['MD', 'Managing Director', 'Project Manager', 'project_manager', 'Team Lead', 'Team_Leader']) {
+    assert.equal(pmsReportScope(role), 'managed', role);
+  }
+  for (const role of ['Developer', 'Tester', 'Support', 'Sales', 'Accounts', 'User']) {
+    assert.equal(pmsReportScope(role), null, role);
+  }
+  assert.equal(pmsReportScope('User', ['pms.reports.read']), 'managed');
 });
 
 test('decodePmsReport parses today and date-range payloads and validates date ranges', () => {
@@ -112,16 +120,70 @@ test('createApiClient requests pms/reports/today and pms/reports/date-range with
 
   const client = createApiClient(config, http);
   const grant = { sessionToken: 'admin-token', expiresAt: Date.now() + 60_000 };
+  const viewer = decodeMobileIdentity({ username: 'admin1', companyCode: 'vspl', role: 'Admin' });
 
-  const today = await client.pmsTodayReport(grant, 'assignDate');
+  const today = await client.pmsTodayReport(grant, viewer, 'assignDate');
   assert.equal(today.reportType, 'today');
   assert.equal(seen[0].url, 'https://scm.test/api/mobile/pms/reports/today?dateBy=assignDate');
   assert.equal(seen[0].auth, 'Bearer admin-token');
 
-  const range = await client.pmsDateRangeReport(grant, { from: '2026-12-01', to: '2026-12-17', dateBy: 'assignDate' });
+  const range = await client.pmsDateRangeReport(grant, viewer, { from: '2026-12-01', to: '2026-12-17', dateBy: 'assignDate' });
   assert.equal(range.reportType, 'date-range');
   assert.equal(range.items[0].reference, 'psb-64');
   assert.equal(seen[1].url, 'https://scm.test/api/mobile/pms/reports/date-range?from=2026-12-01&to=2026-12-17&dateBy=assignDate');
 
-  await assert.rejects(() => client.pmsTodayReport({ sessionToken: 'denied-token', expiresAt: grant.expiresAt }), { code: 'forbidden' });
+  await assert.rejects(() => client.pmsTodayReport({ sessionToken: 'denied-token', expiresAt: grant.expiresAt }, viewer), { code: 'forbidden' });
+});
+
+test('managed report viewers require server-confirmed scope for both endpoints', async () => {
+  let responseScope;
+  const seen = [];
+  const client = createApiClient(resolveApiConfig('https://scm.test'), createAxios({
+    adapter: async (request) => {
+      seen.push(request.url);
+      const reportType = request.url.includes('/pms/reports/today') ? 'today' : 'date-range';
+      return {
+        status: 200,
+        statusText: 'OK',
+        headers: { 'content-type': 'application/json' },
+        config: request,
+        data: {
+          data: {
+            reportType,
+            ...(responseScope ? { scope: responseScope } : {}),
+            items: [{ id: 1, assignedTo: 'Reportee' }],
+            summary: { total: 1, pending: 1 },
+          },
+        },
+      };
+    },
+  }));
+  const grant = { sessionToken: 'managed-token', expiresAt: Date.now() + 60_000 };
+  const query = { from: '2026-12-01', to: '2026-12-21' };
+  for (const role of ['MD', 'Project Manager', 'Team Lead']) {
+    const viewer = decodeMobileIdentity({ username: 'viewer1', companyCode: 'vspl', role });
+    const expectedScope = { kind: 'managed', viewerUsername: 'viewer1', companyCode: 'VSPL' };
+    responseScope = undefined;
+    await assert.rejects(() => client.pmsTodayReport(grant, viewer), { code: 'forbidden' });
+    for (const invalidScope of [
+      { ...expectedScope, kind: 'company' },
+      { ...expectedScope, viewerUsername: 'other-manager' },
+      { ...expectedScope, companyCode: 'other-company' },
+    ]) {
+      responseScope = invalidScope;
+      await assert.rejects(() => client.pmsDateRangeReport(grant, viewer, query), { code: 'forbidden' });
+    }
+    responseScope = expectedScope;
+    const [today, range] = await Promise.all([
+      client.pmsTodayReport(grant, viewer),
+      client.pmsDateRangeReport(grant, viewer, query),
+    ]);
+    assert.equal(today.scope?.kind, 'managed');
+    assert.equal(range.items.length, 1);
+  }
+  const before = seen.length;
+  const developer = decodeMobileIdentity({ username: 'dev1', companyCode: 'vspl', role: 'Developer' });
+  await assert.rejects(() => client.pmsTodayReport(grant, developer), { code: 'forbidden' });
+  assert.equal(seen.length, before);
+  assert.ok(seen.every((url) => !url.includes('scope=') && !url.includes('username=')));
 });

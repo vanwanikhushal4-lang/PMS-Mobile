@@ -1,5 +1,7 @@
 import { asList, asRecord, firstStr, posInt } from '../common/parsers.ts';
 import { taskDay } from '../projects/project-schedule.ts';
+import type { PmsReportScope } from '../auth/capabilities.ts';
+import type { Identity } from '../auth/auth.contract.ts';
 
 export type PmsReportType = 'today' | 'date-range';
 
@@ -51,7 +53,10 @@ export type PmsReportData = {
   total: number;
   summary: PmsReportSummary;
   items: PmsReportItem[];
+  scope: { kind: PmsReportScope; viewerUsername: string; companyCode: string } | null;
 };
+
+export type PmsReportViewer = Pick<Identity, 'username' | 'companyCode' | 'role' | 'capabilities'>;
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -168,6 +173,10 @@ export function decodePmsReport(raw: unknown, expectedType?: PmsReportType): Pms
     onHold: nonNegInt(summaryRaw?.onHold, 0),
     overdue: nonNegInt(summaryRaw?.overdue, 0),
   };
+  const scope = asRecord(payload.scope);
+  const scopeKind = scope?.kind;
+  const viewerUsername = firstStr(scope ?? {}, ['viewerUsername']);
+  const companyCode = firstStr(scope ?? {}, ['companyCode']);
 
   return {
     reportType: reportTypeRaw,
@@ -178,5 +187,7 @@ export function decodePmsReport(raw: unknown, expectedType?: PmsReportType): Pms
     total,
     summary,
     items,
+    scope: (scopeKind === 'managed' || scopeKind === 'company') && viewerUsername && companyCode
+      ? { kind: scopeKind, viewerUsername, companyCode } : null,
   };
 }
