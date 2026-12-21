@@ -14,6 +14,10 @@ export function isAdminRole(role: string): boolean {
   return role.trim().toLowerCase() === 'admin';
 }
 
+export function canCreateUsers(role: string): boolean {
+  return isAdminRole(role) || isManagingDirector(role);
+}
+
 function canCreateProjectByRole(role: string): boolean {
   const normalizedRole = role.trim().toLowerCase().replace(/[\s-]+/g, '_');
   return ['admin', 'md', 'head_projects', 'project_manager'].includes(normalizedRole);
@@ -51,6 +55,9 @@ export function mapMobileCapabilities(role: string, permissions: readonly string
   }
   if (normalizedRole === 'admin') {
     caps.add('pms.reports.read');
+  }
+  if (normalizedRole === 'admin' || normalizedRole === 'md') {
+    caps.add('users.create');
   }
   if (normalizedRole === 'head_projects' || normalizedRole === 'head projects' || normalizedRole === 'project_head') {
     caps.add('projects.understanding-review');

@@ -9,6 +9,7 @@ import { createHelpdeskService } from './helpdesk.service.ts';
 import { createMastersAndProjectsService } from './projects.service.ts';
 import { createPmsReportsService } from './pms-reports.service.ts';
 import { createTasksService } from './tasks.service.ts';
+import { createUsersService } from './users.service.ts';
 import { readProjectStaffing, readStaffingOptions, readTeamPage, type StaffingRole } from '../../domain/projects/team-contract.ts';
 import { asRecord, posInt } from '../../domain/common/parsers.ts';
 import { ENDPOINTS } from '../../config/endpoints.ts';
@@ -32,6 +33,7 @@ export function createApiClient(
   const helpdesk = createHelpdeskService(http);
   const future = createFutureModulesService(http);
   const pmsReports = createPmsReportsService(http);
+  const users = createUsersService(http);
 
   return {
     http,
@@ -75,6 +77,7 @@ export function createApiClient(
     ...helpdesk,
     ...future,
     ...pmsReports,
+    ...users,
   };
 }
 

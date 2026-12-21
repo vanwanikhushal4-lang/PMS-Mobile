@@ -9,7 +9,8 @@ export class AuthError extends Error {
     | 'task-activity-conflict' | 'invalid-work-log' | 'invalid-document' | 'document-conflict' | 'specialist-conflict' | 'invalid-specialist'
     | 'invalid-sales' | 'sales-conflict' | 'sales-duplicate' | 'sales-price-expired'
     | 'invalid-order' | 'order-conflict' | 'order-duplicate' | 'invalid-ticket' | 'ticket-conflict'
-    | 'invalid-service' | 'service-conflict' | 'invalid-admin' | 'admin-conflict' | 'admin-in-use' | 'invalid-report' | 'report-stale';
+    | 'invalid-service' | 'service-conflict' | 'invalid-admin' | 'admin-conflict' | 'admin-in-use' | 'invalid-report' | 'report-stale'
+    | 'invalid-user' | 'user-conflict';
   readonly taskId?: number;
   constructor(code: AuthError['code'], taskId?: number) {
     super(code);

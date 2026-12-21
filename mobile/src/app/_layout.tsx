@@ -11,6 +11,7 @@ import { canOpenHelpdesk } from '../domain/helpdesk/helpdesk-contract';
 import { canOpenServices } from '../domain/future/service-contract';
 import { canOpenAdmin } from '../domain/future/admin-contract';
 import { canOpenReports } from '../domain/future/reports-contract';
+import { canCreateUsers } from '../domain/auth/capabilities';
 
 function Routes() {
   const { mode } = useAppAppearance();
@@ -52,6 +53,9 @@ function Routes() {
       </Stack.Protected>
       <Stack.Protected guard={state.kind === 'active' && canOpenReports(state.session.identity.capabilities)}>
         <Stack.Screen name="reports" />
+      </Stack.Protected>
+      <Stack.Protected guard={state.kind === 'active' && (canCreateUsers(state.session.identity.role) || state.session.identity.capabilities.includes('users.create'))}>
+        <Stack.Screen name="create-user" />
       </Stack.Protected>
     </Stack>
   </ThemeProvider>;
