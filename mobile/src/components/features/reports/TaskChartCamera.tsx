@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState, type PropsWithChildren } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useEffect, useId, useMemo, useState, type PropsWithChildren } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import { clampChart, fitChart, zoomChart, type Camera, type Point, type Size } from '../../../domain/reports/task-chart';
 import { useReducedMotion } from '../../../theme/motion';
-import { createThemedStyles } from '../../../theme/theme';
+import { createThemedStyles, usePalette } from '../../../theme/theme';
 
 const maxScale = 2.8;
 const spring = { damping: 28, stiffness: 215, mass: 0.8, overshootClamping: true };
 
 export function TaskChartCamera({ scene: { width: sceneWidth, height: sceneHeight }, initialFit = false, children }: PropsWithChildren<{ scene: Size; initialFit?: boolean }>) {
   const styles = useStyles();
+  const color = usePalette();
+  const patternId = `chart-grid-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const reduced = useReducedMotion();
   const [viewport, setViewport] = useState<Size>({ width: 0, height: 0 });
   const x = useSharedValue(0);
@@ -138,6 +141,14 @@ export function TaskChartCamera({ scene: { width: sceneWidth, height: sceneHeigh
       const { width, height } = nativeEvent.layout;
       setViewport((old) => old.width === width && old.height === height ? old : { width, height });
     }}>
+      {viewport.width > 0 && viewport.height > 0 ? (
+        <Svg width={viewport.width} height={viewport.height} style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
+          <Defs><Pattern id={patternId} width={18} height={18} patternUnits="userSpaceOnUse">
+            <Circle cx={2} cy={2} r={1} fill={color.edge} />
+          </Pattern></Defs>
+          <Rect width={viewport.width} height={viewport.height} fill={`url(#${patternId})`} />
+        </Svg>
+      ) : null}
       <GestureDetector gesture={gesture} touchAction="none" userSelect="none">
         <View collapsable={false} style={styles.detector}>
           {viewport.width > 0 && viewport.height > 0 ? <Animated.View style={[styles.scene, scene, transform]}>

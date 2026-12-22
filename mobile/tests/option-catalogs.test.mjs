@@ -156,3 +156,29 @@ test('kickoff assignee identity stays stable across searches with string employe
   assert.notEqual(first.roster.heads.choices[0].id, first.roster.heads.choices[1].id);
   assert.equal(search.roster.heads.choices[0].id, first.roster.heads.choices[1].id);
 });
+
+test('standalone task sequence loads classification and paged suite, tool, customer lists from pms-options', async () => {
+  const customers = Array.from({ length: 35 }, (_, index) => `Customer ${index + 1}`);
+  const tools = Array.from({ length: 32 }, (_, index) => `Tool ${index + 1}`);
+  const client = clientWith((url) => {
+    assert.equal(url.pathname, '/api/mobile/masters/pms-options');
+    return [200, {
+      customers,
+      productSuites: ['AssetGrid', 'SecureIT'],
+      productTools: tools,
+      functions: ['Customization', 'Development'],
+      responsibilities: ['Checker', 'Maker', 'Developer'],
+    }];
+  });
+  const classification = await client.taskClassificationChoices(grant);
+  assert.deepEqual(classification.functions, ['Customization', 'Development']);
+  assert.deepEqual(classification.responsibilities, ['Checker', 'Maker', 'Developer']);
+  assert.deepEqual((await client.projectCreateChoices(grant, { field: 'suites' })).items, ['AssetGrid', 'SecureIT']);
+  const toolPage1 = await client.projectCreateChoices(grant, { field: 'tools', suite: 'SecureIT' });
+  assert.equal(toolPage1.items.length, 30);
+  assert.equal(toolPage1.more, true);
+  assert.deepEqual((await client.projectCreateChoices(grant, { field: 'tools', suite: 'SecureIT', after: toolPage1.next })).items, ['Tool 31', 'Tool 32']);
+  const customerPage1 = await client.projectCreateChoices(grant, { field: 'customers' });
+  assert.equal(customerPage1.items.length, 30);
+  assert.deepEqual((await client.projectCreateChoices(grant, { field: 'customers', query: 'customer 35' })).items, ['Customer 35']);
+});

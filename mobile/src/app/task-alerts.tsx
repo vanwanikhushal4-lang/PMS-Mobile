@@ -8,6 +8,7 @@ import { BrandedTopBar } from '../components/reusable/Brand';
 import { Action, Screen, useTypography } from '../components/reusable/Primitives';
 import type { Grant } from '../domain/auth/auth.contract';
 import { AuthError } from '../domain/errors';
+import { formatTaskAlertMessage } from '../domain/tasks/task-alerts';
 import { apiClient } from '../services/api/client';
 import { useProtectedRead } from '../state/useProtectedRead';
 import { createThemedStyles } from '../theme/theme';
@@ -40,7 +41,7 @@ export default function TaskAlertsScreen() {
           return <View style={styles.card} key={alert.id}>
             {info ? <Text style={type.caption}>{info}</Text> : null}
             <Text style={styles.title}>{alert.title}</Text>
-            {alert.message ? <Text style={type.body}>{alert.message}</Text> : null}
+            {alert.message ? <Text style={type.body}>{formatTaskAlertMessage(alert.message)}</Text> : null}
             <Action label="Open task" secondary testID={`open-alert-${alert.id}`} onPress={() => setTaskId(alert.taskId)} />
           </View>;
         }) : <Text style={type.body}>No overdue task alerts.</Text>}

@@ -29,6 +29,23 @@ export function taskDay(value: string) {
   return date.valueOf() / dayMs;
 }
 
+export function todayTaskDay(now = new Date()) {
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / dayMs;
+}
+
+export function isoTaskDay(day: number) {
+  return new Date(day * dayMs).toISOString().slice(0, 10);
+}
+
+export function validateAssignmentDates(start: string, due: string, now = new Date()) {
+  const first = taskDay(start);
+  const last = taskDay(due);
+  const today = todayTaskDay(now);
+  if (first === null || last === null || last < first) return 'order' as const;
+  if (first < today || last < today) return 'past' as const;
+  return 'valid' as const;
+}
+
 export function taskSchedule(tasks: readonly AssignedTask[]) {
   const rows = [];
   const unscheduled = [];
@@ -50,6 +67,15 @@ export function taskSchedule(tasks: readonly AssignedTask[]) {
 
 export function scheduleLabel(day: number, includeYear = false) {
   return (includeYear ? fullDateLabel : dateLabel).format(day * dayMs);
+}
+
+export function taskDateLabel(value: string) {
+  const normalized = value.trim();
+  if (!normalized || /^(?:n\/?a|unset)$/i.test(normalized)) return '';
+  const day = taskDay(normalized);
+  if (day !== null) return scheduleLabel(day, true);
+  const date = new Date(normalized);
+  return Number.isFinite(date.getTime()) ? dueDateTimeLabel.format(date) : normalized;
 }
 
 export function taskDeadline(day: number, clock: string) {

@@ -21,7 +21,7 @@ test('Reports are available to Admin and managed reporting roles, with existing 
   for (const role of ['MD', 'Managing Director', 'Managing_Director']) {
     assert.equal(pmsReportScope({ ...dev, role }), 'company', role);
   }
-  for (const role of ['Project Manager', 'project_manager', 'Team Lead', 'Team_Leader']) {
+  for (const role of ['Head_Projects', 'Head Projects', 'Project Manager', 'project_manager', 'Team Lead', 'Team_Lead', 'Team_Leader', 'TeamLead']) {
     assert.equal(pmsReportScope({ ...dev, role }), 'managed', role);
   }
   for (const role of ['Developer', 'Tester', 'Support', 'Sales', 'Accounts', 'User']) {
@@ -186,12 +186,13 @@ test('MD and managed report viewers require server-confirmed scope for both endp
   assert.equal(afterPromotion.identity.role, beforePromotion.identity.role);
   assert.equal(pmsReportScope(afterPromotion.identity), 'managed');
 
-  const viewers = ['MD', 'Project Manager', 'Team Lead']
+  const viewers = ['MD', 'Managing Director', 'Head_Projects', 'Project Manager', 'Team Lead', 'TeamLead']
     .map((role) => decodeMobileIdentity({ username: 'viewer1', companyCode: 'vspl', role }));
   for (const viewer of [...viewers, afterPromotion.identity]) {
     const expectedScope = { kind: pmsReportScope(viewer), viewerUsername: 'viewer1', companyCode: 'VSPL' };
     responseScope = undefined;
     await assert.rejects(() => client.pmsTodayReport(grant, viewer), { code: 'forbidden' });
+    await assert.rejects(() => client.pmsDateRangeReport(grant, viewer, query), { code: 'forbidden' });
     for (const invalidScope of [
       { ...expectedScope, kind: expectedScope.kind === 'company' ? 'managed' : 'company' },
       { ...expectedScope, viewerUsername: 'other-manager' },

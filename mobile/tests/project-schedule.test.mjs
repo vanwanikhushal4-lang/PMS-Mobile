@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clock24, clockLabel, taskDay, taskDeadline, taskDueLabel, taskSchedule } from '../src/domain/projects/project-schedule.ts';
+import { clock24, clockLabel, isoTaskDay, scheduleLabel, taskDateLabel, taskDay, taskDeadline, taskDueLabel, taskSchedule, todayTaskDay, validateAssignmentDates } from '../src/domain/projects/project-schedule.ts';
 
 test('the timeline sorts legacy and ISO dates while keeping partial ranges visible', () => {
   const tasks = [
@@ -40,4 +40,30 @@ test('12-hour picker times distinguish midnight, noon, and afternoon in the save
       .formatToParts(new Date(dueAt)).find(({ type }) => type === 'dayPeriod');
     assert.ok(dayPeriod && taskDueLabel({ dueAt }).includes(dayPeriod.value));
   }
+});
+
+test('task date labels format timestamps and preserve date-only days without displaying placeholders', () => {
+  const timestamp = '2026-12-14T04:00:00Z';
+  const expectedTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', hour12: true })
+    .format(new Date(timestamp));
+  const expectedDay = scheduleLabel(taskDay('2026-12-14'), true);
+
+  assert.equal(taskDateLabel(timestamp), expectedTime);
+  assert.equal(taskDateLabel('2026-12-14'), expectedDay);
+  assert.equal(taskDateLabel('14.12.2026'), expectedDay);
+  assert.equal(taskDateLabel('NA'), '');
+  assert.equal(taskDateLabel(''), '');
+});
+
+test('task assignment date validation allows today and upcoming dates and rejects past or reversed dates', () => {
+  const now = new Date(2026, 11, 21, 16, 30);
+  const today = isoTaskDay(todayTaskDay(now));
+  assert.equal(today, '2026-12-21');
+  assert.equal(validateAssignmentDates('2026-12-21', '2026-12-21', now), 'valid');
+  assert.equal(validateAssignmentDates('2026-12-21', '2026-12-25', now), 'valid');
+  assert.equal(validateAssignmentDates('2026-12-22', '2026-12-25', now), 'valid');
+  assert.equal(validateAssignmentDates('2026-12-20', '2026-12-25', now), 'past');
+  assert.equal(validateAssignmentDates('2026-12-20', '2026-12-20', now), 'past');
+  assert.equal(validateAssignmentDates('2026-12-25', '2026-12-22', now), 'order');
+  assert.equal(validateAssignmentDates('', '2026-12-22', now), 'order');
 });

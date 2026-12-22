@@ -14,6 +14,12 @@ export const ENDPOINTS = {
   },
 
   dashboard: 'dashboard',
+  admin: {
+    users: 'admin/users',
+  },
+  users: {
+    root: 'users',
+  },
   pmsReports: {
     today: 'pms/reports/today',
     dateRange: 'pms/reports/date-range',

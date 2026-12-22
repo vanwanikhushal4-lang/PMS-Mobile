@@ -207,6 +207,15 @@ export function createMastersAndProjectsService(http: HttpClient) {
       else favoriteIds.delete(id);
     },
 
+    async taskClassificationChoices(grant: Grant, signal?: AbortSignal) {
+      const lists = await readPmsLists(grant, undefined, signal);
+      return {
+        functions: lists.functions,
+        responsibilities: lists.responsibilities,
+        source: lists.source,
+      };
+    },
+
     async projectCreateChoices(
       grant: Grant,
       filters: { field: keyof PmsChoices; suite?: string; query?: string; after?: string },

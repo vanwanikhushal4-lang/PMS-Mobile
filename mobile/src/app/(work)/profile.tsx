@@ -6,6 +6,7 @@ import { AuthError } from '../../domain/errors';
 import { apiClient as authClient } from '../../services/api/client';
 import { apiConfig as authConfig } from '../../config/env';
 import type { Identity } from '../../domain/auth/auth.contract';
+import { canCreateUsers } from '../../domain/auth/capabilities';
 import { canOpenHelpdesk } from '../../domain/helpdesk/helpdesk-contract';
 import type { Profile as ProfileRecord } from '../../domain/projects/projects-contract';
 import { canOpenReports } from '../../domain/future/reports-contract';
@@ -89,6 +90,8 @@ function Profile({ identity }: { identity: Identity }) {
       onPress={() => router.push('/reports')} /> : null}
     {canOpenAdmin(identity.capabilities) ? <Action label="Administration" testID="open-administration" secondary
       onPress={() => router.push('/administration')} /> : null}
+    {(canCreateUsers(identity.role) || identity.capabilities.includes('users.create'))
+      ? <Action label="Create user account" testID="open-create-user" secondary onPress={() => router.push('/create-user')} /> : null}
     <DetailRecord rows={details} />
     {contact ? <Phase>
       <Text accessibilityRole="header" style={type.body}>Work and contact</Text>
