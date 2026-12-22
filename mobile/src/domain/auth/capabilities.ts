@@ -26,7 +26,7 @@ function canCreateProjectByRole(role: string): boolean {
 export type PmsReportScope = 'company' | 'managed';
 
 const managedReportTitles = new Set([
-  'md', 'managing director', 'project manager', 'team lead', 'team leader',
+  'md', 'managing director', 'head projects', 'project manager', 'team lead', 'team leader', 'teamlead',
   'jr team lead', 'jr team leader', 'sr team lead', 'sr team leader',
 ]);
 
@@ -35,7 +35,7 @@ function isManagedReportTitle(title: string): boolean {
 }
 
 export function pmsReportScope({ role, designation, capabilities }: Pick<Identity, 'role' | 'designation' | 'capabilities'>): PmsReportScope | null {
-  if (isAdminRole(role)) return 'company';
+  if (isAdminRole(role) || isManagingDirector(role)) return 'company';
   if (capabilities.includes('pms.reports.read') || isManagedReportTitle(role) || isManagedReportTitle(designation)) return 'managed';
   return null;
 }

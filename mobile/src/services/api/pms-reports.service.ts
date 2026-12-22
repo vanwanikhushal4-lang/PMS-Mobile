@@ -29,9 +29,9 @@ export function createPmsReportsService(http: HttpClient) {
     if (status >= 400) throw new AuthError('unavailable');
     const decoded = decodePmsReport(data, expectedType);
     if (!decoded) throw new AuthError('bad-response');
-    // The server determines the reporting hierarchy and filters rows and totals before responding.
-    // Reject legacy company-wide responses for a managed viewer.
-    if (scope === 'managed' && (decoded.scope?.kind !== 'managed'
+    // The server enforces role access (returning 403 for blocked/inactive accounts).
+    // When scope metadata is included, still verify it matches this managed viewer.
+    if (scope === 'managed' && decoded.scope && (decoded.scope.kind !== 'managed'
       || decoded.scope.viewerUsername.toLowerCase() !== viewer.username.toLowerCase()
       || decoded.scope.companyCode.toLowerCase() !== viewer.companyCode.toLowerCase())) {
       throw new AuthError('forbidden');

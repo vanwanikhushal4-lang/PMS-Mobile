@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
 import type { Grant } from '../../domain/auth/auth.contract';
-import { pmsReportScope, type PmsReportScope } from '../../domain/auth/capabilities';
+import { isAdminRole, pmsReportScope, type PmsReportScope } from '../../domain/auth/capabilities';
 import { AuthError } from '../../domain/errors';
 import {
   isReportItemCompleted,
@@ -72,7 +72,8 @@ function PmsReportsWorkspace({ viewer, scope }: { viewer: PmsReportViewer; scope
   const styles = useStyles();
   const type = useTypography();
   const [modeIndex, setModeIndex] = useState(0);
-  const chartActive = scope === 'company' && modeIndex === 2;
+  const canViewChart = isAdminRole(viewer.role);
+  const chartActive = canViewChart && modeIndex === 2;
   const reportType: PmsReportType = modeIndex === 0 ? 'today' : 'date-range';
   const [draftFrom, setDraftFrom] = useState(() => monthStartIso());
   const [draftTo, setDraftTo] = useState(() => localIsoDate());
@@ -143,7 +144,7 @@ function PmsReportsWorkspace({ viewer, scope }: { viewer: PmsReportViewer; scope
     ]
     : [];
 
-  const tabs = <WorkspaceTabs labels={scope === 'company' ? adminTabs : modeTabs} index={modeIndex} onSelect={(index) => {
+  const tabs = <WorkspaceTabs labels={canViewChart ? adminTabs : modeTabs} index={modeIndex} onSelect={(index) => {
         if (index === modeIndex) return;
         Keyboard.dismiss();
         setModeIndex(index);
