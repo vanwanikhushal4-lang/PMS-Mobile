@@ -1,14 +1,12 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Animated, Pressable, Text, View } from 'react-native';
-import Svg, { Circle, Defs, Path, Pattern, Rect } from 'react-native-svg';
+import { Pressable, Text, View } from 'react-native';
 import type { Grant } from '../../../domain/auth/auth.contract';
 import { AuthError } from '../../../domain/errors';
 import type { PmsReportViewer } from '../../../domain/reports/pms-reports-contract';
 import { chartStatuses, chartTree, layoutChart, type ChartCounts, type ChartNode, type ChartStatus, type TaskChart as ChartData } from '../../../domain/reports/task-chart';
 import { apiClient } from '../../../services/api/client';
 import { useProtectedRead } from '../../../state/useProtectedRead';
-import { useArrival } from '../../../theme/motion';
-import { createThemedStyles, usePalette } from '../../../theme/theme';
+import { createThemedStyles } from '../../../theme/theme';
 import { FormMessage, TextAction } from '../../reusable/Access';
 import { useTypography } from '../../reusable/Primitives';
 import { TaskChartCamera } from './TaskChartCamera';
@@ -102,7 +100,7 @@ function TaskTree({ data, refresh, loading }: { data: ChartData; refresh: () => 
     </View>
     {atCompany && tree.children.some((child) => child.children.length > 0)
       ? <TextAction label={expanded ? 'Collapse tree' : 'Expand tree'} onPress={() => setExpanded(!expanded)} /> : null}
-    {tree.children.length ? <ChartBranch key={`${current.key}:${expanded}`} node={current}
+    {tree.children.length ? <ChartBranch node={current}
       depth={atCompany && !expanded ? 1 : 3} onSelect={(key) => {
         const branch = findBranch(tree, key);
         if (branch) setTrail(branch.slice(1));
@@ -111,31 +109,61 @@ function TaskTree({ data, refresh, loading }: { data: ChartData; refresh: () => 
   </View>;
 }
 
+const lineThickness = 1.6;
+
 function ChartBranch({ node, depth, onSelect }: { node: ChartNode; depth: number; onSelect: (key: string) => void }) {
   const styles = useStyles();
-  const color = usePalette();
-  const arrival = useArrival(0, 10);
   const layout = useMemo(() => {
-    const layout = layoutChart(node, card, depth);
-    const connectors = layout.links.flatMap(({ parent, children }) => children.map((child) => {
-      const midY = (parent.y + child.y) / 2;
-      return `M${parent.x},${parent.y} C${parent.x},${midY} ${child.x},${midY} ${child.x},${child.y}`;
-    })).join(' ');
-    return { ...layout, connectors };
+    const calculated = layoutChart(node, card, depth);
+    const half = lineThickness / 2;
+    const segments: { key: string; left: number; top: number; width: number; height: number }[] = [];
+    calculated.links.forEach(({ parent, children }, index) => {
+      if (!children.length) return;
+      const midY = (parent.y + children[0].y) / 2;
+      const minX = Math.min(parent.x, ...children.map((child) => child.x));
+      const maxX = Math.max(parent.x, ...children.map((child) => child.x));
+      segments.push({
+        key: `p-${index}`,
+        left: parent.x - half,
+        top: parent.y,
+        width: lineThickness,
+        height: Math.max(0, midY - parent.y),
+      });
+      if (maxX > minX) {
+        segments.push({
+          key: `h-${index}`,
+          left: minX - half,
+          top: midY - half,
+          width: maxX - minX + lineThickness,
+          height: lineThickness,
+        });
+      }
+      children.forEach((child, childIndex) => {
+        segments.push({
+          key: `c-${index}-${childIndex}`,
+          left: child.x - half,
+          top: midY,
+          width: lineThickness,
+          height: Math.max(0, child.y - midY),
+        });
+      });
+    });
+    return { ...calculated, segments };
   }, [node, depth]);
-  return <Animated.View style={[styles.branch, arrival]}>
+  return <View style={styles.branch}>
     <TaskChartCamera scene={layout.extent} initialFit={node.key === 'company' && depth > 1}>
-      <Svg width={layout.extent.width} height={layout.extent.height} style={styles.links} pointerEvents="none" aria-hidden>
-        <Defs><Pattern id="chart-grid" width={18} height={18} patternUnits="userSpaceOnUse">
-          <Circle cx={2} cy={2} r={1} fill={color.edge} />
-        </Pattern></Defs>
-        <Rect width={layout.extent.width} height={layout.extent.height} fill="url(#chart-grid)" />
-        {layout.connectors ? <Path d={layout.connectors} fill="none" stroke={color.blue} strokeWidth={1.6} strokeOpacity={0.65} /> : null}
-      </Svg>
+      <View style={[styles.links, layout.extent]} pointerEvents="none" aria-hidden>
+        {layout.segments.map((segment) => (
+          <View
+            key={segment.key}
+            style={[styles.connector, { left: segment.left, top: segment.top, width: segment.width, height: segment.height }]}
+          />
+        ))}
+      </View>
       {layout.nodes.map(({ node: child, left, top }) => <NodeCard key={child.key} node={child}
         left={left} top={top} root={child === node} select={child === node ? undefined : () => onSelect(child.key)} />)}
     </TaskChartCamera>
-  </Animated.View>;
+  </View>;
 }
 
 function NodeCard({ node, left, top, root, select }: { node: ChartNode; left: number; top: number; root?: boolean; select?: () => void }) {
@@ -186,6 +214,7 @@ const useStyles = createThemedStyles((color) => ({
   legendLabel: { color: color.muted, fontSize: 12 },
   legendCount: { fontWeight: '700', color: color.text, fontVariant: ['tabular-nums'] },
   links: { position: 'absolute', left: 0, top: 0 },
+  connector: { position: 'absolute', backgroundColor: color.blue, opacity: 0.65 },
   node: { position: 'absolute', ...card, paddingHorizontal: 12, paddingVertical: 10, gap: 3,
     borderRadius: 17, backgroundColor: color.panel, borderWidth: 1, borderColor: color.edge },
   nodePressed: { borderColor: color.blue, opacity: 0.85 },
