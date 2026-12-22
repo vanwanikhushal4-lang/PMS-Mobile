@@ -21,12 +21,16 @@ const managedReportTitles = new Set([
   'jr team lead', 'jr team leader', 'sr team lead', 'sr team leader',
 ]);
 
+function normalizeReportTitle(title: string): string {
+  return title.toLowerCase().replace(/[\s_.-]+/g, ' ').trim();
+}
+
 function isManagedReportTitle(title: string): boolean {
-  return managedReportTitles.has(title.toLowerCase().replace(/[\s_.-]+/g, ' ').trim());
+  return managedReportTitles.has(normalizeReportTitle(title));
 }
 
 export function pmsReportScope({ role, designation, capabilities }: Pick<Identity, 'role' | 'designation' | 'capabilities'>): PmsReportScope | null {
-  if (isAdminRole(role)) return 'company';
+  if (isAdminRole(role) || ['md', 'managing director'].includes(normalizeReportTitle(role))) return 'company';
   if (capabilities.includes('pms.reports.read') || isManagedReportTitle(role) || isManagedReportTitle(designation)) return 'managed';
   return null;
 }

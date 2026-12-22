@@ -1,6 +1,6 @@
 # PMS reports for the reporting hierarchy
 
-The mobile application exposes Reports to Admin and to accounts with a recognized MD, Project Manager or Team Lead role or designation. On the 45 server, both report endpoints returned HTTP 403 and `Admin role is required` for the Project Manager and Team Lead test accounts.
+The mobile application exposes Reports to Admin and to accounts with a recognized MD, Project Manager or Team Lead role or designation. Admin and MD roles receive company-wide reports, and other authorized report viewers receive reports for their reporting hierarchy.
 
 ## Backend changes requested
 
@@ -11,12 +11,12 @@ Reuse both existing report endpoints with the current query and response fields.
 | GET | `/api/mobile/pms/reports/today` | `dateBy=assignDate` |
 | GET | `/api/mobile/pms/reports/date-range` | `from=YYYY-MM-DD&to=YYYY-MM-DD&dateBy=assignDate` |
 
-Both requests contain the signed-in account's Bearer token. Resolve the viewer's authenticated company and employee ID from that token and the current server-side employee record. Preserve the current company-wide report for Admin.
+Both requests contain the signed-in account's Bearer token. Resolve the viewer's authenticated company and employee ID from that token and the current server-side employee record. Provide the company-wide report to active Admin and MD accounts.
 
 | Role | Tasks that may be included |
 | --- | --- |
 | Admin | All tasks in the authenticated company |
-| MD | Tasks assigned to employees below that MD in the reporting hierarchy, including indirect reports |
+| MD | All tasks in the authenticated company, including when the MD has no explicit reporting relationships |
 | Project Manager | Tasks assigned to the manager's reporting team, including the leads and employees below them |
 | Team Lead | Tasks assigned to employees reporting to that lead, including any nested reportees |
 | Other roles | Deny access unless explicitly authorized under the existing report permission policy, in which case constrain it to the viewer's reporting hierarchy |
@@ -41,13 +41,13 @@ Return the existing report payload with the following additional `scope` object 
 }
 ```
 
-For example, in a response wrapped as `{"status":"success","data":{...}}`, place `scope` inside `data` alongside `reportType`, `summary` and `items`. The scope marker confirms the server has applied the required reporting restriction. The server remains responsible for enforcing that restriction. Admin can continue receiving the existing response format or receive a scope with `kind: "company"` and the authenticated viewer and company.
+For example, in a response wrapped as `{"status":"success","data":{...}}`, place `scope` inside `data` alongside `reportType`, `summary` and `items`. Return `kind: "company"` with the authenticated viewer and company for MD and Admin. The mobile app requires the scope marker for MD and managed viewers. Legacy Admin responses remain compatible.
 
 Return HTTP 200 for authorized requests, including empty reports. Return 401 for an invalid session and 403 for forbidden access. Advertise `pms.reports.read` in login and `auth/me` for authorized accounts.
 
 ## Acceptance checks
 
-- Sign in as MD, Project Manager and Team Lead and call both endpoints. Verify each sees the correct reportees and scoped totals.
+- Sign in as MD, Project Manager and Team Lead and call both endpoints. Verify MD sees the company's full totals and Project Manager and Team Lead see their reportees' totals.
 - With the `Developer` role unchanged, add and remove the `Jr. Team Leader` designation. Verify `auth/me` reflects each change and both report endpoints enforce the resulting access.
 - Use two disjoint reporting trees and two companies. Verify neither the task rows nor the summary counts include employees outside the signed-in viewer's scope.
 - Verify managers see indirect reports and Team Leads see only their own reporting hierarchy. Verify a manager with zero reportees sees zero tasks.
@@ -56,4 +56,4 @@ Return HTTP 200 for authorized requests, including empty reports. Return 401 for
 
 ## Message for the backend team
 
-Please enable the existing Today and Date Range PMS report APIs for MD, Project Manager and Team Lead. Resolve each user's reportees from our existing employee reporting hierarchy and scope every report row and aggregate count to those employee IDs and the authenticated company. Keep Admin's company-wide report working. Include the server-generated scope object described above in both responses so the mobile app can verify the managed report context. No new endpoints are needed. Please deploy and return test results for the four roles and cross-team isolation, including both test manager and lead accounts.
+Use the existing Today and Date Range PMS report APIs for MD, Project Manager and Team Lead. Return company-wide reports for active Admin and MD accounts and resolve each managed viewer's reportees from the existing employee reporting hierarchy. Include the server-generated scope object in both responses so the mobile app can verify the report context. Task Chart remains Admin-only. Deploy and verify the four roles and cross-team isolation.

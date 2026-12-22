@@ -18,7 +18,10 @@ test('Reports are available to Admin and managed reporting roles, with existing 
   const dev = decodeMobileIdentity({ username: 'dev1', companyCode: 'vspl', role: 'Developer', permissions: ['Home', 'PMS'] });
   assert.equal(dev.capabilities.includes('pms.reports.read'), false);
   assert.equal(pmsReportScope(admin), 'company');
-  for (const role of ['MD', 'Managing Director', 'Project Manager', 'project_manager', 'Team Lead', 'Team_Leader']) {
+  for (const role of ['MD', 'Managing Director', 'Managing_Director']) {
+    assert.equal(pmsReportScope({ ...dev, role }), 'company', role);
+  }
+  for (const role of ['Project Manager', 'project_manager', 'Team Lead', 'Team_Leader']) {
     assert.equal(pmsReportScope({ ...dev, role }), 'managed', role);
   }
   for (const role of ['Developer', 'Tester', 'Support', 'Sales', 'Accounts', 'User']) {
@@ -141,7 +144,7 @@ test('createApiClient requests pms/reports/today and pms/reports/date-range with
   await assert.rejects(() => client.pmsTodayReport({ sessionToken: 'denied-token', expiresAt: grant.expiresAt }, viewer), { code: 'forbidden' });
 });
 
-test('managed report viewers require server-confirmed scope for both endpoints', async () => {
+test('MD and managed report viewers require server-confirmed scope for both endpoints', async () => {
   let responseScope;
   let designation = '';
   const seen = [];
@@ -186,11 +189,11 @@ test('managed report viewers require server-confirmed scope for both endpoints',
   const viewers = ['MD', 'Project Manager', 'Team Lead']
     .map((role) => decodeMobileIdentity({ username: 'viewer1', companyCode: 'vspl', role }));
   for (const viewer of [...viewers, afterPromotion.identity]) {
-    const expectedScope = { kind: 'managed', viewerUsername: 'viewer1', companyCode: 'VSPL' };
+    const expectedScope = { kind: pmsReportScope(viewer), viewerUsername: 'viewer1', companyCode: 'VSPL' };
     responseScope = undefined;
     await assert.rejects(() => client.pmsTodayReport(grant, viewer), { code: 'forbidden' });
     for (const invalidScope of [
-      { ...expectedScope, kind: 'company' },
+      { ...expectedScope, kind: expectedScope.kind === 'company' ? 'managed' : 'company' },
       { ...expectedScope, viewerUsername: 'other-manager' },
       { ...expectedScope, companyCode: 'other-company' },
     ]) {
@@ -202,7 +205,7 @@ test('managed report viewers require server-confirmed scope for both endpoints',
       client.pmsTodayReport(grant, viewer),
       client.pmsDateRangeReport(grant, viewer, query),
     ]);
-    assert.equal(today.scope?.kind, 'managed');
+    assert.equal(today.scope?.kind, expectedScope.kind);
     assert.equal(range.items.length, 1);
   }
   const before = seen.length;
