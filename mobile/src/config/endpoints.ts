@@ -20,6 +20,7 @@ export const ENDPOINTS = {
     taskChart: 'pms/reports/task-chart',
   },
   notifications: 'notifications',
+  devices: 'devices',
   directReports: 'users/me/direct-reports',
   myTeam: 'users/me/team',
 

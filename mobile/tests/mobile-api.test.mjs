@@ -114,6 +114,28 @@ test('Axios mobile API auth covers login, MFA verify-otp, profile, change-passwo
   assert.equal(calls.at(-1).method, 'POST');
 });
 
+test('push device registration and removal send the authenticated token and platform', async () => {
+  const config = resolveApiConfig('https://scm.test');
+  const calls = [];
+  const client = createApiClient(config, createAxios({
+    adapter: async (req) => {
+      assert.equal(req.url, 'https://scm.test/api/mobile/devices');
+      assert.equal(req.headers.get('Authorization'), 'Bearer session-token');
+      calls.push([req.method, JSON.parse(req.data)]);
+      return axiosOk(req, { ok: true });
+    },
+  }));
+  const grant = { sessionToken: 'session-token', expiresAt: Date.now() + 60_000 };
+  await client.setPushDevice(grant, 'ExpoPushToken[ios]', 'IOS', true);
+  await client.setPushDevice(grant, 'ExpoPushToken[android]', 'ANDROID', true);
+  await client.setPushDevice(grant, 'ExpoPushToken[ios]', 'IOS', false);
+  assert.deepEqual(calls, [
+    ['post', { token: 'ExpoPushToken[ios]', platform: 'IOS' }],
+    ['post', { token: 'ExpoPushToken[android]', platform: 'ANDROID' }],
+    ['delete', { token: 'ExpoPushToken[ios]', platform: 'IOS' }],
+  ]);
+});
+
 test('Axios mobile API domain, projects, tasks, documents, kickoffs, and helpdesk route to Postman paths', async () => {
   const config = resolveApiConfig('http://192.168.0.175:8080', true, true);
   const grant = { sessionToken: 'hdr.payload.sig', expiresAt: Date.now() + 60_000 };

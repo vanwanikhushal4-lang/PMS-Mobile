@@ -35,6 +35,15 @@ export function createApiClient(
 
   return {
     http,
+    async setPushDevice(grant: Grant, token: string, platform: 'IOS' | 'ANDROID', registered: boolean) {
+      const { status } = await http.request(ENDPOINTS.devices, {
+        method: registered ? 'POST' : 'DELETE',
+        body: { token, platform },
+        token: grant.sessionToken,
+        timeoutMs: 4000,
+      });
+      if (status >= 400) throw new AuthError(status === 404 ? 'not-found' : 'unavailable');
+    },
     async team(grant: Grant, scope: { projectId: number } | { isMd: boolean }, after?: string, signal?: AbortSignal) {
       const endpoint = 'projectId' in scope ? ENDPOINTS.projects.team(scope.projectId) : ENDPOINTS.myTeam;
       const { status, data } = await http.request(endpoint, {

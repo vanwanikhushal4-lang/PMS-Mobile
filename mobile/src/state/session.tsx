@@ -4,6 +4,7 @@ import { apiConfig } from '../config/env';
 import type { AuthStep, Grant } from '../domain/auth/auth.contract';
 import { AuthError } from '../domain/errors';
 import { apiClient } from '../services/api/client';
+import { resumePushDevice, silencePushDevice, suspendPushDevice } from '../services/notifications/push-device';
 import { canPersistSession, loadStoredGrant, saveStoredGrant } from '../services/storage/session-storage';
 
 type Active = { grant: Grant; session: Extract<AuthStep, { kind: 'authenticated' }> };
@@ -35,6 +36,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   }, []);
 
   const clear = useCallback(() => {
+    if (active.current) silencePushDevice(active.current.grant);
     active.current = null;
     setState({ kind: 'signed-out' });
     save(null);
@@ -147,9 +149,13 @@ export function SessionProvider({ children }: PropsWithChildren) {
       return;
     }
     try {
+      await suspendPushDevice(grant).catch(() => {});
       await apiClient.signOut(grant);
     } catch (error) {
-      if (!(error instanceof AuthError && error.code === 'expired')) throw error;
+      if (!(error instanceof AuthError && error.code === 'expired')) {
+        resumePushDevice(grant);
+        throw error;
+      }
     }
     if (active.current?.grant.sessionToken === grant.sessionToken) clear();
   }, [clear]);

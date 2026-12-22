@@ -56,3 +56,14 @@ If the installed Node version requires TypeScript stripping for `node --test`, r
 4. Submit and approve a task through the app. Confirm that completion permissions and any Reporting Manager review come from the server, and that the task appears in **Completed** only after the required approval.
 
 **Local evidence.** All 61 backend mobile tests passed at `24686e2`, including the new standalone and document picker tests. The suite also exercises the four-department workflow, cross-company scope, migration scripts against H2, and simulated overdue delivery. Record the staging frontend/backend SHAs, role matrix, and alert receipts before sign-off. [Backend handoff and acceptance detail](backend-project-team-visibility-handoff.md)
+
+## Overdue push notifications
+
+Set `PMS_EXPO_PROJECT_ID` to the Expo project ID in the environment used to build and bundle PMS. Expo uses that ID to register the app with its push service. Install new native builds and allow notifications after signing in.
+
+- **Android** requires an FCM app for the configured application ID. Set `GOOGLE_SERVICES_JSON` to a path to its `google-services.json` during native generation or set it as a file variable in the EAS build environment. Configure the matching FCM v1 credentials in Expo.
+- **iOS** requires Push Notifications enabled for the bundle ID signed in Xcode or EAS. Use a matching provisioning profile and configure APNs credentials in Expo. Check the actual build bundle ID because the checked-in Xcode target is the QA app.
+
+Deploy the backend migration and enable the overdue and push workers before testing. Sign in with the assigned Team Lead, Project Manager, and MD test accounts and confirm the expected stage arrives on each platform. Tapping a notification opens Task alerts. The lock-screen alert contains no task or employee details.
+
+See [Expo's push notification setup](https://docs.expo.dev/push-notifications/push-notifications-setup/).
