@@ -6,6 +6,7 @@ import { NetworkLoggerDebugTools } from '../components/reusable/NetworkLoggerDeb
 import { MotionProvider, useReducedMotion } from '../theme/motion';
 import { AppAppearanceProvider, useAppAppearance, usePalette } from '../theme/theme';
 import { SessionProvider, useSession } from '../state/session';
+import { TaskPushNotifications } from '../services/notifications/TaskPushNotifications';
 import { canOpenOrders } from '../domain/future/orders-contract';
 import { canOpenHelpdesk } from '../domain/helpdesk/helpdesk-contract';
 import { canOpenServices } from '../domain/future/service-contract';
@@ -64,7 +65,7 @@ function Routes() {
 function App() {
   const color = usePalette();
   return <View style={[styles.root, { backgroundColor: color.base }]}>
-    <MotionProvider><GlassProvider><SessionProvider><Routes /></SessionProvider></GlassProvider></MotionProvider>
+    <MotionProvider><GlassProvider><SessionProvider><Routes /><TaskPushNotifications /></SessionProvider></GlassProvider></MotionProvider>
     {__DEV__ ? <NetworkLoggerDebugTools /> : null}
   </View>;
 }

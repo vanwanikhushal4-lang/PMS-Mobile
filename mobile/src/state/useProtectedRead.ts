@@ -8,9 +8,9 @@ import { useSession } from './session';
 type Read<T> = (grant: Grant, signal: AbortSignal) => Promise<T>;
 type ReadState<T> = { kind: 'loading' } | { kind: 'ready'; data: T } | { kind: 'error'; code?: AuthError['code'] };
 
-export function useProtectedRead<T>(read: Read<T>, version = 0) {
+export function useProtectedRead<T>(read: Read<T>, version = 0, enabled = true) {
   const { state, expire } = useSession();
-  const active = state.kind === 'active';
+  const active = enabled && state.kind === 'active';
   const sessionToken = active ? state.grant.sessionToken : null;
   const expiresAt = active ? state.grant.expiresAt : 0;
   const focused = useFocusedForeground();

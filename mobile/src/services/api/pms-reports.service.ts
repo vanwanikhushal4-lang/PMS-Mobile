@@ -1,8 +1,9 @@
 import { ENDPOINTS } from '../../config/endpoints.ts';
 import type { Grant } from '../../domain/auth/auth.contract.ts';
-import { pmsReportScope } from '../../domain/auth/capabilities.ts';
+import { isAdminRole, pmsReportScope } from '../../domain/auth/capabilities.ts';
 import { AuthError } from '../../domain/errors.ts';
 import { decodePmsReport, type PmsReportData, type PmsReportViewer } from '../../domain/reports/pms-reports-contract.ts';
+import { decodeTaskChart } from '../../domain/reports/task-chart.ts';
 import type { HttpClient } from './axios-client.ts';
 
 export function createPmsReportsService(http: HttpClient) {
@@ -14,7 +15,7 @@ export function createPmsReportsService(http: HttpClient) {
     query: Record<string, string | undefined>,
     signal?: AbortSignal,
   ): Promise<PmsReportData> {
-    const scope = pmsReportScope(viewer.role, viewer.capabilities);
+    const scope = pmsReportScope(viewer);
     if (!scope) throw new AuthError('forbidden');
     const { status, data } = await http.request(path, {
       method: 'GET',
@@ -39,6 +40,16 @@ export function createPmsReportsService(http: HttpClient) {
   }
 
   return {
+    async pmsTaskChart(grant: Grant, viewer: Pick<PmsReportViewer, 'role' | 'username' | 'companyCode'>, signal?: AbortSignal) {
+      if (!isAdminRole(viewer.role)) throw new AuthError('forbidden');
+      const { status, data } = await http.request(ENDPOINTS.pmsReports.taskChart, {
+        method: 'GET', signal, token: grant.sessionToken,
+      });
+      if (status === 403) throw new AuthError('forbidden');
+      if (status === 404) throw new AuthError('not-found');
+      if (status >= 400) throw new AuthError('unavailable');
+      return decodeTaskChart(data, viewer);
+    },
     pmsTodayReport(grant: Grant, viewer: PmsReportViewer, dateBy = 'assignDate', signal?: AbortSignal) {
       return fetchReport(ENDPOINTS.pmsReports.today, 'today', grant, viewer, { dateBy }, signal);
     },

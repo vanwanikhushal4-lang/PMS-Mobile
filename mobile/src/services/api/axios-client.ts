@@ -2,7 +2,7 @@ import { create as createAxios, isAxiosError, type AxiosError, type AxiosInstanc
 import { AuthError } from '../../domain/errors.ts';
 
 export type ApiRequestOptions = {
-  method?: 'GET' | 'POST' | 'PATCH';
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: object;
   query?: Record<string, string | number | undefined>;
   signal?: AbortSignal;

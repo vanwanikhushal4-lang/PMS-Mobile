@@ -2,6 +2,8 @@ const privateIpv4 = /^(?:10(?:\.\d{1,3}){3}|(?:192\.168|172\.(?:1[6-9]|2\d|3[01]
 
 module.exports = ({ config }) => {
   const qaBuild = process.env.PMS_IOS_VARIANT === 'qa';
+  const easProjectId = process.env.PMS_EXPO_PROJECT_ID?.trim() || config.extra?.eas?.projectId;
+  const googleServicesFile = process.env.GOOGLE_SERVICES_JSON?.trim();
   const qaHttpOrigin = qaBuild ? process.env.EXPO_PUBLIC_PMS_QA_HTTP_ORIGIN?.trim() : undefined;
   const baseUrlRaw = (process.env.EXPO_PUBLIC_API_BASE_URL || process.env.EXPO_PUBLIC_SCM_URL || qaHttpOrigin || '').trim();
   const allowLanHttp = process.env.EXPO_PUBLIC_ALLOW_LAN_HTTP === '1' || process.env.EXPO_PUBLIC_SCM_IOS_LAN_HTTP === '1';
@@ -56,5 +58,7 @@ module.exports = ({ config }) => {
     ...config,
     ...(qaBuild ? { scheme: 'pms-qa' } : {}),
     ios: nextIos,
+    ...(googleServicesFile ? { android: { ...config.android, googleServicesFile } } : {}),
+    ...(easProjectId ? { extra: { ...config.extra, eas: { ...config.extra?.eas, projectId: easProjectId } } } : {}),
   };
 };

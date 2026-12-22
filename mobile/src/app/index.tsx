@@ -41,12 +41,13 @@ export default function WelcomeScreen() {
   const introduction = useArrival(0, 12);
   const controls = useArrival(95, 12);
   if (state.kind === 'active') {
-    const { capabilities, role } = state.session.identity;
+    const { identity } = state.session;
+    const { capabilities, role } = identity;
     if (isManagingDirector(role)) return <Redirect href="/md-home" />;
     return <Redirect href={capabilities.includes('projects.read') ? '/projects'
       : capabilities.includes(assignedByMe) || capabilities.includes(assignedToMe) || capabilities.includes(taskActivityRead)
         || capabilities.includes(teamAccess.directory) || canOpenSpecialist(capabilities) ? '/tasks'
-        : canOpenSales(capabilities) || canOpenOrders(capabilities) ? '/sales' : hasServiceTab(role) ? '/workspace' : pmsReportScope(role, capabilities) ? '/pms-reports' : '/profile'} />;
+        : canOpenSales(capabilities) || canOpenOrders(capabilities) ? '/sales' : hasServiceTab(role) ? '/workspace' : pmsReportScope(identity) ? '/pms-reports' : '/profile'} />;
   }
   return <Screen onRefresh={handleRefresh}>
     <View style={styles.main}>
