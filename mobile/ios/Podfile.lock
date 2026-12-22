@@ -5,7 +5,7 @@ PODS:
     - ReactNativeDependencies
   - EXConstants (58.0.16):
     - ExpoModulesCore
-  - Expo (58.0.25):
+  - Expo (58.0.26):
     - ExpoModulesCore
     - ExpoModulesJSI
     - hermes-engine
@@ -52,7 +52,7 @@ PODS:
     - ExpoModulesCore
   - ExpoLinking (58.0.17):
     - ExpoModulesCore
-  - ExpoLogBox (58.0.15):
+  - ExpoLogBox (58.0.16):
     - React-Core
   - ExpoModulesCore (58.1.0):
     - ExpoModulesJSI
@@ -1934,7 +1934,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNGestureHandler (3.5.0):
+  - RNGestureHandler (3.3.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2246,7 +2246,7 @@ DEPENDENCIES:
   - ExpoDocumentPicker (from `../node_modules/expo-document-picker/ios`)
   - "ExpoDomWebView (from `../node_modules/@expo/dom-webview/ios`)"
   - ExpoFileSystem (from `../node_modules/expo-file-system/ios/ExpoFileSystem.podspec`)
-  - ExpoFont (from `../node_modules/expo/node_modules/expo-font/ios/ExpoFont.podspec`)
+  - ExpoFont (from `../node_modules/expo-font/ios/ExpoFont.podspec`)
   - ExpoGlassEffect (from `../node_modules/expo-glass-effect/ios`)
   - ExpoKeepAwake (from `../node_modules/expo/node_modules/expo-keep-awake/ios`)
   - ExpoLinearGradient (from `../node_modules/expo-linear-gradient/ios`)
@@ -2374,7 +2374,7 @@ EXTERNAL SOURCES:
   ExpoFileSystem:
     :podspec: "../node_modules/expo-file-system/ios/ExpoFileSystem.podspec"
   ExpoFont:
-    :podspec: "../node_modules/expo/node_modules/expo-font/ios/ExpoFont.podspec"
+    :podspec: "../node_modules/expo-font/ios/ExpoFont.podspec"
   ExpoGlassEffect:
     :path: "../node_modules/expo-glass-effect/ios"
   ExpoKeepAwake:
@@ -2591,7 +2591,7 @@ SPEC CHECKSUMS:
   boost: 8502bfdc46e2804408af2e163049ece181009af4
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
   EXConstants: aeda76f4be923fc719522ae162dd0b8c6483f9cc
-  Expo: c11bb32bebda9fafb2e1b8482ddeae4eaf69594d
+  Expo: 23763d9c59158fd5cae2d5831d3e42576f61f011
   ExpoApplication: c83355b2f69f996b5d26b64fef39228e7f1e1208
   ExpoAsset: eda9e4844b55b78d4e71a0e2de767a038f3a0806
   ExpoDocumentPicker: 3e8fdb323db3ad2f7c8bbd21fdad3b982f1cf178
@@ -2602,7 +2602,7 @@ SPEC CHECKSUMS:
   ExpoKeepAwake: 3dc7cce59bdc13796f772ac54d3af1ca6b6954cd
   ExpoLinearGradient: e81cbb3fa10d99d8fd855bbe78a464ab395a8f44
   ExpoLinking: 62836d27eef5815b20abaebfa7683b18a32bafd1
-  ExpoLogBox: 9bfba7bb99c806b678703e6c62323f3c4785e706
+  ExpoLogBox: c7e2e4bca00b75284c188d39c6c3b951ea3430c0
   ExpoModulesCore: 14422e046fbe8669653396d79f8cc2c94dada405
   ExpoModulesJSI: 6684bdf9d04f2e5e39f6b90189dcb0def22a55d6
   ExpoModulesWorklets: 03d171c0296cdffc054e9570e9393a7655ef360d
@@ -2696,7 +2696,7 @@ SPEC CHECKSUMS:
   ReactCommon: b63ce798b898ed77c6cfdeb80b18080161f52ed5
   ReactNativeDependencies: a5164c3ebbe90d992022b5d9cbabbf770a6d7d05
   RNCMaskedView: 89bb912716973f9715102cfe932f3ca6793b21f9
-  RNGestureHandler: 3eb406a87932ac20e2909d36728129821fafbcdb
+  RNGestureHandler: e19fcf39b0212e0eb8bc7ca1e645500eb492f6be
   RNReanimated: 3018727dbf272754d0f31ef73f619e49ade7baf0
   RNScreens: 9e5d11963f4616812cd86380d8b27b95cfd72153
   RNSVG: c35beed3dcf6fd14b50ca1fc0d4214a17ec5334d
