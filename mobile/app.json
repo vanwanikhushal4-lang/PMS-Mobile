@@ -10,12 +10,17 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      ["expo-notifications", { "defaultChannel": "task-alerts" }]
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "task-alerts"
+        }
+      ]
     ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.velox.scm.mobile",
-      "buildNumber": "4"
+      "buildNumber": "6"
     },
     "android": {
       "adaptiveIcon": {
@@ -25,10 +30,21 @@
       },
       "predictiveBackGestureEnabled": true,
       "package": "com.velox.scm.mobile",
-      "versionCode": 4
+      "versionCode": 6
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "638f3bf0-9df7-438a-aad6-62f7977ca36b"
+      }
+    },
+    "owner": "vikas.bhoir.velox"
   }
 }
